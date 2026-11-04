@@ -76,7 +76,9 @@ test('real-tick regression: distinct rear approaches with owned healer/front hol
 });
 
 test('all experimental authorities remain off and the existing escort stays on',()=>{
-    for(const [name,value]of Object.entries(configuration))assert.equal(value,name==='oneHealerEscortExperiment');
+    for(const [name,value]of Object.entries(configuration))if(name.endsWith('Experiment'))
+        assert.equal(value,name==='oneHealerEscortExperiment',name);
+    assert.equal(configuration.twoWingMode,'pincer');
 });
 
 test('disabled authority and move-only mode preserve the original maps and work ceilings',async t=>{

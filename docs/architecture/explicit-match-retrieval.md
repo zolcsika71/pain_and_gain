@@ -237,3 +237,39 @@ unestablished. Neither event is reversed or characterized as fully
 no-hydration-compliant. Tactical/two-scout work, M2h and storage qualification
 remain paused; arrival hold remains parked. Full `npm test` is not part of this
 worker verification because it includes paused qualification suites.
+
+## Authentication boundary diagnostics — 2026-10-28
+
+Raw exceptions previously collapsed binding loading, Steam initialization,
+app-ID reads, ticket acquisition/encoding and response parsing into the same
+`authentication-failed` code. The existing isolated session now assigns fixed,
+non-secret stage failure codes. Explicit typed errors retain their existing
+codes: HTTP non200 authentication rejection, account/app mismatch, missing cookie,
+transport limits/failures and session closure. IPC already transmits these fixed
+reason codes; raw native error messages/causes, auth bodies and credentials stay
+unreported. Cleanup/cancellation and request/authentication counts are unchanged.
+
+The15 new cases in `tests/unit/retrieval-auth-stages.test.js` include each failure
+boundary, redaction, no repeated transport, preserved typed rejections, separate
+cleanup failure and unchanged successful ordering. Nine assertions failed on the
+previous implementation; the full focused selection then passed56/56:
+`node --test tests/unit/retrieval-auth-stages.test.js tests/unit/retrieve-match.test.js tests/unit/retrieval-lifecycle.test.js`.
+These use injected bindings/network or synthetic children and generated jobs;
+no Steam initialization or historical payload is imported by the test selection.
+Changed source/test syntax, task whitespace and affected links pass. Runtime
+code/build is unchanged; gameplay suites and build generation were not repeated.
+
+The original124ms failure for match6ae1f5c80f32d77c5ebeecb1 remains stage-unknown.
+Its duration is below the1500ms wait before HTTP login, suggesting startup failure,
+not proving a specific native cause. Installed Node24/arm64 and five library
+paths were present/readable/resident. Steam UI access failed despite its process
+being present; later the user confirmed Steam and Arena visible. No restart,
+privilege/configuration change or credential extraction was performed.
+One separately bounded recovery login succeeded and retained five exact-match
+HTTP200 responses. This establishes that recovery succeeded in that observed
+state, not why the first attempt failed or that diagnostic-only edits fixed auth.
+No general renewal/restart qualification is inferred. Original failure evidence
+and closed launch budget remain immutable; no automatic retry was introduced.
+
+Task patch, focused before/after logs, recovery manifest and final bindings:
+`/Users/zoltanka/.local/share/pain-and-gain-evidence/flag-raid-preposition-20261028-0_9vy25w/live-preparation/authentication-diagnosis-20261028/record.json`.

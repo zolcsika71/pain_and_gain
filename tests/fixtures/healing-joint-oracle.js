@@ -115,6 +115,9 @@ export function prepareJointHealingOracle(w, { executionOrder = w?.friends, targ
             constrained: clean(constrained), accepted: null, resolved: null };
     }
     return { supported: true, solve, evaluate, baseline, healerIds: healers.map(h => h.id),
+        // Test-only consumers may reuse the exact eligibility/capacity model
+        // without duplicating its selector probes or changing the legacy solve.
+        options: options.map(list => list.map(action => ({ ...action }))), work: { ...work },
         exposureFloor: Object.fromEntries(floor) };
 }
 

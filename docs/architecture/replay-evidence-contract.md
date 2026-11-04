@@ -31,6 +31,65 @@ The evidence layers remain distinct:
 damage, healing, capture, survival, or strategic benefit. A missing record is
 `unknown`, not a hold, no-action, success, or failure.
 
+The optional `flagRaid.contest.ordinaryRejections` object accompanies fresh
+`no-supported-advantage` only. Its fixed keys are `target`, `healer`, `recovery`,
+`recruitment`, `support`, `clock`, `work`, `pressure`, `strength` and
+`capture-strength`; present counts are positive safe integers, at most 98 in
+total. Target/no-healthy-healer failures count per flag; remaining failures count
+the first failed gate per ordinary healer/flag attempt. The existing quiet
+three-point scan is included. These are selection-path observations, not counts
+of every possible ranged triple or explanations of optional mixed-group rejection.
+They add no decision/attempt stream, private state or exercise credit. Older
+records without the field remain unknown. Exact-source collector qualification
+must precede native acceptance of the changed build; generated emission does not
+establish CPU headroom, safe alternatives or match benefit.
+
+The default-off `raidLocalGroupExperiment` may add the optional boolean
+`flagRaid.contest.localMixed:true`. In an active diagnostic, its existing four
+member slots bind one pure healer, two pure ranged units and one pure melee unit,
+in that order. The private state preserves the same marker and four IDs. A
+withdrawal/cooldown marker identifies the episode kind; it does not by itself
+prove current membership, health, support or firing. Legacy diagnostics omit it.
+There is no new record stream, action type or promised resolved effect. The
+[generated public-evidence qualification](flag-raid-2026-10-28.md#mixed-group-public-evidence--generated-qualification-2026-11-01)
+checks emitted slots, birth/current roles, owned proposals, current closure and
+independent move/stay support using existing diagnostic validators. Lifecycle
+markers receive zero active exercise credit. This test-only oracle does not
+register a live auditor or qualify the full raid, private clocks, source/config,
+map provenance or an enabled build. Generated configuration overrides and
+direct-controller traces cannot establish a verified Arena load; qualify the
+isolated active build and full audit before treating its live captures as valid.
+
+An isolated quiet-healer candidate may add bounded `flagRaid.quietHealerSupport`
+inside the existing snapshot, only when it cancels a selected ordinary healer
+step into a hold. Its rows bind snapshot healer/weapon/goal slots and the canceled
+adjacent point; separate link/support counts bound work. The exact-build public
+audit checks current and prepared-escape support without assuming command success.
+There is no new diagnostic stream, replay identity, movement pass or runtime
+evidence input. The [evaluation counter](arena-evaluation-workflow.md#operation-protocol)
+records selected branch exercise only; changed healing or wins need later evidence.
+
+The separate isolated range-four rejoin candidate emits an optional
+`flagRaid.quietRejoin` attempt with current snapshot healer/weapon/goal slots,
+canceled ordinary healer coordinates and original/new escape coordinates. Its
+always-present `quietRejoinSpent` contains sorted stable healer IDs, bounded by
+the birth roster, including after stop or disappearance. Current snapshot slots
+cannot substitute for lifetime identities. A successful escape may rejoin range
+three; a failed weapon move retains its unsupported range-four position. The
+public audit checks tied full escape priority/raw margin, legal reservations,
+all currently supported fighters and monotonic spent IDs across selected windows.
+Unobserved intervals remain a qualified-source bound, not observed full history.
+This reuses pre-action snapshots and ordinary action attempts; no new stream or
+telemetry input to gameplay is introduced.
+
+The isolated occupied-contest-root candidate adds only an optional
+`flagRaid.unarmedContestApproach={root:[flagSlot,x,y],work:{neighbors:8}}` when
+its final prepared map retains a group step selected through that advisory root.
+The old contest detour diagnostic shape stays unchanged. Exact-build public
+validation checks current flag/root eligibility and old movement/support proofs;
+the qualified source establishes private field-root use. No future availability,
+resolved movement, shooting or capture is implied by this pre-action marker.
+
 The default-off useful-healing close uses the existing movement decision reason
 `healer-useful-close`, one `move` action toward a position, and its correlated
 attempt/return. The existing pre-action snapshot records the actual origin;
@@ -65,6 +124,16 @@ Same-tick slots, fixed-width path
 encoding, controlled failures and unknown operation counts follow that contract;
 the original response/map bytes remain necessary for provenance. Extraction
 retains the nested field without implying human review or live-cache qualification.
+
+The separately default-off [centre first-gate trace](opening-centre-support-test-only-2026-10-17.md#inactive-centre-first-gate-trace--2026-10-26)
+adds only `secondaryObjective.centreTrace` to an existing snapshot. At most eight
+same-roster-slot rows encode the first evaluated gate for each original neighbour,
+plus proposed/prepared offsets and final preparation status. No extra terrain read,
+search or evidence stream is introduced. Uninspected gates remain unknown;
+locally eligible cells and prepared admission do not prove commands or movement.
+Final cancellation clears actor rows, and inactive ticks omit the trace. Existing
+raw-snapshot extraction preserves it without granting stronger provenance or
+retroactively explaining captures that lack it.
 
 ## Compatibility with current records
 

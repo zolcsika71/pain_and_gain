@@ -19,7 +19,7 @@ function describeCreep(creep) {
     };
 }
 
-export function logGameState({ tick, creeps, flags }, selectedFlag, secondaryObjective = null, supportLockedEngagement = null) {
+export function logGameState({ tick, creeps, flags }, selectedFlag, secondaryObjective = null, supportLockedEngagement = null, twoWing = null, flagRaid = null) {
     console.log(JSON.stringify({
         type: 'game-state',
         buildId,
@@ -28,6 +28,8 @@ export function logGameState({ tick, creeps, flags }, selectedFlag, secondaryObj
         selectedFlagId: selectedFlag?.id ?? null,
         ...(secondaryObjective ? { secondaryObjective } : {}),
         ...(supportLockedEngagement ? { supportLockedEngagement } : {}),
+        ...(twoWing ? { twoWing } : {}),
+        ...(flagRaid ? { flagRaid } : {}),
         creeps: creeps.map(describeCreep),
         flags: flags.map(flag => ({
             id: flag.id,

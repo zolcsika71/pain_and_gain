@@ -38,7 +38,11 @@ component "src/strategy/opening-centre-support.js\nactive opening only; same dis
 Loop --> CentreSupport : AFTER departing preflight, BEFORE final state/logging;\noriginal centre + two retained birth squads + priority context
 CentreSupport --> Contest : <=8 neighbours/actor; <=16 subsets/squad;\nsecondary destinations reserve first; cross-centre ties hold
 CentreSupport --> Execute : merge centre steps/null holds into same move map;\npriority cancellation discards ALL prepared moves
-note right of CentreSupport : Eight retained actors, scouts unchanged.\nNo route queries or secondary progress/deadline reset.\nCapture/termination releases both groups immediately;\ndisabled/inactive bypasses evaluation and terrain scans.\nExisting actor reasons distinguish centre from capture steps.
+note right of CentreSupport : Eight retained actors, scouts unchanged in baseline.\nNo route queries or secondary progress/deadline reset.\nCapture/termination releases both groups immediately;\ndisabled/inactive bypasses evaluation and terrain scans.\nExisting actor reasons distinguish centre from capture steps.
+component "src/strategy/opening-army-concentration.js\nopeningArmyConcentrationExperiment=false" as Concentration
+Loop --> Concentration : after both opening preflights; optional twelve-member filter
+Concentration --> Execute : safe steps or owned holds; nearby ordinary scouts hold;\npriority failure releases all before the same movement pass
+note right of Concentration : Pin acquisition diameter; no move/stay outcome exceeds it.\n66 current +198 outcome +24 scout distance checks;\nno extra routes, subsets or waiting allowance.\nExcludes rotation/coordination and probe/adoption;\nrelease/rewind clears the limit, escort unchanged.
 Opening --> Debug : bounded snapshot-slot references\nin existing secondaryObjective field; no new records
 Loop --> Secondary : default-off secondary trial;\noriginal centre + existing membership + controller exclusions
 Secondary --> Objectives : unchanged pure selector;\none bounded existing-squad attempt
@@ -75,6 +79,14 @@ RouteAdoption --> Debug : finite status/count tuple within900/2700 limits;\ncomm
 note right of RouteAdoption : No centre-neighbour regeneration or progress reset.\nChanged frozen facts discard BOTH groups before priorities.\nProbe-only stays observational; all three switches remain off.
 Escort --> Debug : assignment/release diagnostic\nbefore actions
 Debug --> API : console.log(JSON snapshot)
+component "src/strategy/two-wing.js\ntwoWingExperiment=false\ntwoWingMode=pincer" as TwoWing
+Loop --> TwoWing : exclusive default-off controller after existing owners;\ncomplete observed birth roster, unchanged membership/escort/engagements
+TwoWing --> API : <=4 searchPath/tick, maxOps1000;\nCostMatrix blocked base + bounded individual/formation rectangles
+TwoWing --> Contest : <=5 current/tentative support proofs;\nno change to the existing16-subset selector
+TwoWing --> Execute : distinct twelve-actor direct-step/hold map;\nall failures/contact release to ordinary movement in the SAME pass
+TwoWing --> Debug : optional bounded game-state.twoWing;\nwork/timing and28-slot ownership mask, no paths/IDs
+note right of TwoWing : Observed formation assembly, compact approach, two-tick route planning,\nstage/commit or concentrated control. No test oracle in runtime.\nAssembly20, overall64 fixed intervals; no automatic rearm.\nInjury/retreat/rejoin/escort/owner priority wins before queries.\nOther movement experiments must be off; no activation/CPU benefit claim.
+note left of TwoWing : Optional mode=compact: gapped travel, then serial contact reform.\nOne mover, fixed32 reform intervals within original64 lifetime;\n<=10 support proofs vs original modes5, same4-query ceiling.\nObserved completion -> lane-preserving contact approach, no pincer planning.\nPartial translation/pressure/priority failure releases all; default mode unchanged.\nRoute preparations<=4 even with zero queries; finite gate rows.\nApproach only: known blocked diagonal -> unique clear component, same query.\nOriginal occupancy/support/pressure checks still admit the actual step.
 Loop --> Execute : choose and issue movement\nwith optional scout fallback / healer escort
 Execute --> Movement : combat objective or pure-healer support,\nthen first flag fallback
 note right of Movement : Optional scout hold (default off):\nunassigned, healthy MOVE-only scout\nwithin two of owned first flag, no nearby enemy.\nAllocation overrides and escort retain priority.
@@ -85,7 +97,23 @@ Closing --> Healing : read-only current-position target selection
 note right of Closing : One adjacent move(direction), no path search or new reservation.\nNo persistent closing/wait state; snapshots establish progress.\nHealing is still selected from current positions.\nConvergence may lose progress indefinitely; no survival guarantee.
 note right of Movement : Pure-healer pressure retreat reuses bounded8-cell checks:\nstrictly less current weapon exposure, no new ranged source,\nno melee reach, all current injured-ally healing bands retained.\nEscort/pair owners win; no extra path search or survival guarantee.
 note left of Movement : Pure-ranged adjacent-melee retreat:\nup to eight plain, free neighbour cells;\nno current melee reach or new ranged envelope.\nFull observed occupancy and local terrain supplied;\nescort/pair priority and tactical selectors unchanged.
+component "src/tactics/combat-approach-support.js\ncombatApproachSupportExperiment=false" as ApproachSupport
+Execute --> ApproachSupport : enabled only: prepared ordinary plans in original order;\nprivate retreat reservations, no commands or state writes
+ApproachSupport --> Movement : same two-pause engagement budget, pure melee approach only;\nknown current hold must retain healing across prepared healer outcomes
+note right of ApproachSupport : Keep exact healer priority/method/target.\nOpaque moveTo = stay plus all adjacent cells, no guessed route.\nOne healer witnesses every outcome; <=49 pairs/3969 comparisons.\nOwners/escort/pair/rejoin/in-range combat win.\nSpent budget resumes ordinary movement; same single execution pass.\nZero searches/extra terrain reads; no live benefit established.
 Execute --> API : at most one move(direction) OR moveTo(target) per actor
+component "src/tactics/first-contact-approach.js\nfirstContactApproachExperiment=false" as ContactApproach
+component "src/tactics/rally-healer-support.js\nrallyHealerSupportExperiment=false" as RallyHealers
+Execute --> RallyHealers : outer rally + contact + owned holding only;\nhealthy ordinary healer fallback, before contact proof
+RallyHealers --> ContactApproach : prepared healer holds/direct steps;\nunchanged current-next weapon proof follows
+note left of RallyHealers : Any injury or escort/pair/objective owner bypasses.\nSame-healer witness for every currently covered weapon;\n<=24 extra cells/reads, <=25 proofs, <=7425 comparisons.\nOriginal two-pause budget, healing and single pass unchanged.\nNo live CPU, formation or gameplay benefit established.
+Execute --> ContactApproach : reuse prepared ordinary plans and healer outcomes;\nseparate option, may compose with outer rally
+ContactApproach --> Movement : pure melee/ranged approach only;\nunique supported adjacent step or existing two-pause budget
+note right of ContactApproach : Preserve healer orders, retreats, owners, escort and tactics.\nStay/current-next support needs one SAME healer.\n<=112 cells/terrain reads, <=3969 range comparisons; zero searches.\nNo vacating assumptions, extra pass or permanent formation guarantee.\nOnly outer rally + healer/screen options may compose; pause-only guard unchanged.
+component "src/tactics/ranged-screen.js\nrangedScreenExperiment=false" as RangedScreen
+ContactApproach --> RangedScreen : optional postprocessing of the SAME prepared map;\ncontact required, other movement experiments reject
+RangedScreen --> Movement : pure ranged only: bounded entry hold or unique supported withdrawal;\nexisting owners/retreats/tactics and single execution pass
+note right of RangedScreen : Readiness survives every peer stay/move envelope; no predicted enemy orders.\nSame actual healer supports current/next; retain chosen witness's band on withdrawal.\nSame TWO-pause allowance; zero searches/new timers.\n<=112 extra cells/reads, <=1764 readiness/threat/union comparisons,\n<=3969 support comparisons, <=1456 regroup terms.\nOpportunity counts are not a strength or survival certificate; no live benefit.
 Execute --> Debug : escort hold, fatigue pause, or move attempt\nwith actual return code
 Loop --> Execute : execute tactics after movement
 Execute --> Healing : choose available healing
@@ -106,5 +134,16 @@ Engagement --> Contest : reuse support/subset helpers; <=16 subsets
 Engagement --> Execute : replace ordinary movement in same pass;\npriority yields, other bound members hold
 Engagement --> Debug : optional bounded state/slot ownership\nin existing pre-action snapshot
 note right of Engagement : Assess / Engage / Recover / Spent; 3 stall, 5 recovery, 24 total.\nTwo complete clears around fixed anchor AND survivors rearm.\nPriority healer handoff can still lose support; no live guarantee.
+
+component "src/strategy/flag-raid.js\\nflagRaidExperiment=false" as FlagRaid
+Loop --> FlagRaid : exclusive territory/selective-contest profile; current observations
+FlagRaid --> Execute : complete objective-owner map; same single direct movement pass
+FlagRaid --> Debug : optional flagRaid ownership/evasion masks, targets and bounded work
+note right of FlagRaid : Scout cappers; army travels to safe flags from the opening.\\nRaid-time escort/rejoin bypassed; ordinary profiles unchanged.\\n<=2 native queries/maxOps1000;112 escape/travel neighbours.\\nArmy graph <=10000 cells/80000 edges;10000 terrain reads.\\nPlain/current-empty steps and fresh threat buffers; no assumed vacating.\\nNo formation, resolved capture/HP, CPU or victory guarantee.
+
+component "src/strategy/flag-raid-contest.js" as FlagContest
+FlagRaid --> FlagContest : validated observation; <=4 pinned members
+FlagContest --> FlagRaid : supported steps/holds; emergency escape reserves first
+note right of FlagContest : Valuable flags; flag-adjusted nominal advantage.\n<=27 assessments /32 neighbours /192 pair checks.\n48-tick deadline,3 stalls,5-tick cooldown; no searches.\nFresh reinforcement/health/support gates; no victory guarantee.
 
 @enduml

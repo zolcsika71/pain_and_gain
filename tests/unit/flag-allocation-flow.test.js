@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
+import * as configuration from '../../src/config.js';
 
 // Keep production tick orchestration and planner; replace Arena imports and
 // the deployment switch only at the module boundary for this enabled-mode test.
@@ -15,7 +16,9 @@ const arenaModules = new Map([
 registerHooks({
     resolve(specifier, context, nextResolve) {
         if (specifier === './config.js' && context.parentURL?.endsWith('/src/loop.js')) {
-            return { url: 'data:text/javascript,export const oneScoutFlagExperiment = true; export const oneHealerEscortExperiment = false; export const scoutHoldExperiment = false; export const squadPairExperiment = false;', shortCircuit: true };
+            const source = Object.entries(configuration).map(([name, value]) =>
+                `export const ${name} = ${JSON.stringify(name === 'oneScoutFlagExperiment' ? true : name === 'oneHealerEscortExperiment' ? false : value)};`).join('\n');
+            return { url: `data:text/javascript,${encodeURIComponent(source)}`, shortCircuit: true };
         }
         const source = arenaModules.get(specifier);
         if (source) return { url: `data:text/javascript,${encodeURIComponent(source)}`, shortCircuit: true };

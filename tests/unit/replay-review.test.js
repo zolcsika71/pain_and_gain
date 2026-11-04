@@ -8,6 +8,7 @@ import {spawnSync} from 'node:child_process';
 import {cacheFrame,log,buildId,replayId} from '../fixtures/replay-import-command-fixture.js';
 import {sha256,parseCacheEntry,parseDecodedConsoleJson} from '../../tools/replay-logs.js';
 import {runReplayReview,reviewCommand,readReviewFile} from '../../tools/replay-review.js';
+import * as reviewReader from '../../tools/replay-review.js';
 import {RetrievalError} from '../../tools/retrieval-files.js';
 
 const json=v=>JSON.stringify(v,null,2)+'\n';
@@ -47,6 +48,82 @@ function setup(t){
     const observations=()=>JSON.parse(fs.readFileSync(path.join(output,'observations.json'),'utf8'));
     return {root,output,source,request,responses,reads,add,addLog,addMetadata,run,report,observations,withSource};
 }
+
+test('storage reservation includes every intermediate, final and atomic report copy',t=>{
+    const w=setup(t);w.addLog([1],{end:100});w.addLog([2],{end:200});
+    w.request.logs.forEach((d,i)=>d.maxBytes=1000+i);
+    w.request.limits.artifactBytes=5000;
+    const bound=reviewReader.estimateReviewStorage(w.request);
+    assert.equal(bound.rawBytes,2001);
+    assert.equal(bound.partialArtifacts,2);
+    assert.equal(bound.extractionBytes,3*5000);
+    assert.equal(bound.controlBytes,3*1048576+3*16384);
+    assert.equal(bound.peakBytes,bound.retainedBytes+2*1048576);
+    assert.equal(w.reads.length,0);assert.deepEqual(fs.readdirSync(w.output),[]);
+});
+
+test('output budget blocks payload reads before extraction',async t=>{
+    const w=setup(t);w.addLog();w.request.limits.outputBytes=8*1048576;
+    const r=await w.run();assert.equal(r.status,'blocked');assert.equal(r.reason,'output-budget');
+    assert.equal(w.reads.length,0);
+    assert.deepEqual(fs.readdirSync(w.output).sort(),['.writer.lock','report.json','request.json']);
+});
+
+test('budgeted extraction and no-source resume honor declared ceilings',async t=>{
+    const w=setup(t),d=w.addLog();d.maxBytes=w.responses.get(d.key).length;
+    w.request.limits.artifactBytes=65536;
+    const bound=reviewReader.estimateReviewStorage(w.request);w.request.limits.outputBytes=bound.peakBytes;
+    assert.equal((await w.run()).status,'extracted');
+    const bytes=()=>fs.readdirSync(w.output).reduce((n,f)=>n+fs.statSync(path.join(w.output,f)).size,0);
+    assert(bytes()<=bound.retainedBytes);
+    const resumed=await w.run({withSource:()=>{throw Error('unexpected source reread');}});
+    assert.equal(resumed.status,'extracted');assert.equal(resumed.reads.reused,1);assert(bytes()<=bound.retainedBytes);
+});
+
+test('declared response ceiling stops before raw publication',async t=>{
+    const w=setup(t),d=w.addLog();d.maxBytes=w.responses.get(d.key).length-1;
+    await assert.rejects(w.run(),/response-size-limit/);
+    assert.equal(w.report().reason,'response-size-limit');
+    assert(!fs.existsSync(path.join(w.output,sha256(d.key)+'.cache')));
+    assert(!fs.existsSync(path.join(w.output,'observations.json')));
+});
+
+test('artifact ceiling preserves raw evidence without publishing oversize extraction',async t=>{
+    const w=setup(t),d=w.addLog();w.request.limits.artifactBytes=1;
+    await assert.rejects(w.run(),/extraction-limit/);
+    assert(fs.readFileSync(path.join(w.output,sha256(d.key)+'.cache')).equals(w.responses.get(d.key)));
+    assert(!fs.existsSync(path.join(w.output,'partial-1.json')));assert(!fs.existsSync(path.join(w.output,'observations.json')));
+});
+
+test('budget cannot silently change when resuming existing evidence',async t=>{
+    const w=setup(t);w.addLog();assert.equal((await w.run()).status,'extracted');
+    const original=fs.readFileSync(path.join(w.output,'observations.json'));
+    w.request.limits.artifactBytes=65536;
+    await assert.rejects(w.run(),/resume-binding-mismatch/);
+    assert(fs.readFileSync(path.join(w.output,'observations.json')).equals(original));
+});
+
+for(const field of ['artifactBytes','outputBytes'])for(const value of [null,0,-1,1.5,NaN,Infinity,'1000',true,Number.MAX_SAFE_INTEGER])
+test('invalid '+field+' rejects before payload reads: '+String(value),async t=>{
+    const w=setup(t);w.addLog();w.request.limits[field]=value;
+    assert.throws(()=>reviewReader.estimateReviewStorage(w.request));
+    const r=await w.run();assert.equal(r.status,'blocked');assert.equal(w.reads.length,0);
+});
+for(const value of [null,0,-1,1.5,NaN,Infinity,'1000',true,8388609])
+test('invalid response ceiling rejects before reads: '+String(value),async t=>{
+    const w=setup(t);w.addLog().maxBytes=value;
+    assert.equal((await w.run()).reason,'invalid-response-limit');assert.equal(w.reads.length,0);
+});
+
+test('reservation filters explicit identity and conservatively bounds unknown selected identity',t=>{
+    const w=setup(t);w.addLog([1],{end:100});w.addLog([2],{id:'c'.repeat(24),end:100});
+    w.request.logs[0].maxBytes=100;w.request.logs[1].maxBytes=200;
+    assert.equal(reviewReader.estimateReviewStorage(w.request).rawBytes,100);
+    w.request.replayId=null;const d=w.addMetadata();d.maxBytes=500;
+    const b=reviewReader.estimateReviewStorage(w.request);
+    assert.equal(b.rawBytes,800);assert.equal(b.partialArtifacts,2); // Deliberate overreservation across possible IDs.
+    assert.equal(w.reads.length,0);
+});
 
 test('complete selected sequence, exact responses, same-tick mappings and CPU evidence persist; extraction is not review',async t=>{
     const w=setup(t),d=w.addLog(),before=structuredClone(w.request),r=await w.run();

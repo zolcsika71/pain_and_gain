@@ -15,3 +15,42 @@ export const openingRouteAdoptionExperiment = false;
 export const openingJointProposalsExperiment = false;
 // Owned current-cell holds; requires opening deployment AND joint proposals.
 export const openingHoldJointProposalsExperiment = false;
+// First-gate observations from the existing centre scan; never drives movement.
+export const openingCentreTraceExperiment = false;
+// Unique progress matching from the existing centre scan; requires opening.
+export const openingCentreCoordinationExperiment = false;
+// Geometry-ranked rotating batches; requires opening, excludes coordination.
+export const openingCentreRotationExperiment = false;
+// Filter the whole opening army; excludes centre alternatives and probe/adoption.
+export const openingArmyConcentrationExperiment = false;
+// Ordinary pure-melee approaches only; shares the existing two-pause budget.
+export const combatApproachSupportExperiment = false;
+// Two supported tactical wings; all other movement experiments must be off.
+export const twoWingExperiment = false;
+// Compact reforms travel slots before a lane-preserving contact approach.
+export const twoWingMode = 'pincer';
+
+// One early outer objective for the whole ordinary army; exclusive of movement experiments.
+export const outerRallyExperiment = false;
+
+// Supported adjacent ordinary approaches; no routes or changed healer decisions.
+export const firstContactApproachExperiment = false;
+
+// Healthy healer staging at an owned rally; requires both rally/contact options.
+export const rallyHealerSupportExperiment = false;
+
+// Supported ranged screening; requires the local first-contact option.
+export const rangedScreenExperiment = false;
+
+// Scout routes, active flag travel and selective supported contests; exclusive profile.
+export const flagRaidExperiment = false;
+// Current-range shared fire only; requires the compatible flag-raid profile.
+export const raidRangedFocusExperiment = false;
+// Bounded, return-aware pure-healer redistribution; requires flag raid.
+export const raidHealingRedistributionExperiment = false;
+// Pressure-aware scout flag ranking and retained-route checks; requires flag raid.
+export const raidEarlyFlagPriorityExperiment = false;
+// Bounded obstacle-aware supported group travel; requires compatible flag raid.
+export const raidGroupTravelDetourExperiment = false;
+// Quiet fallback with two local ranged fighters and their supported melee ally.
+export const raidLocalGroupExperiment = false;

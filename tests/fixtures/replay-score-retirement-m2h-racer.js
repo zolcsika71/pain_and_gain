@@ -1,0 +1,8 @@
+import fs from 'node:fs';import {mock} from 'node:test';import * as core from '../../tools/replay-store.js';import * as catalog from '../../tools/replay-catalog.js';
+const [mode,raw]=process.argv.slice(2),q=JSON.parse(raw);let notified=false;
+const link=fs.linkSync;fs.linkSync=(a,b)=>{try{return link(a,b);}catch(e){if(e.code==='EEXIST'&&!notified){notified=true;process.send({event:'blocked'});}throw e;}};
+const release=()=>new Promise(resolve=>{const listener=m=>{if(m==='release'){process.off('message',listener);resolve();}};process.on('message',listener);});
+const wrap=opener=>async options=>{const h=await opener(options),s=h.evidence??h,original=s.withWriter.bind(s);s.withWriter=callback=>original(async w=>{const gate=release();process.send({event:'acquired'});await gate;return callback(w);});return h;};
+mock.module(new URL('../../tools/replay-store.js',import.meta.url).href,{namedExports:{...core,openStore:wrap(core.openStore)}});mock.module(new URL('../../tools/replay-catalog.js',import.meta.url).href,{namedExports:{...catalog,openCatalog:wrap(catalog.openCatalog)}});
+process.send({event:'entered'});
+try{let result;if(mode==='retire')result=await(await import('../../tools/replay-score-retirement-fixture.js')).retireFixtureScore(q);else if(mode==='complete')result=await(await import('../../tools/replay-score-review-fixture.js')).completeFixtureScoreReview({...q,taskId:'unowned'});else result=await(await import('../../tools/replay-review-fixture.js')).updateFixtureReviewCheckpoint({...q,collection:'score',action:'claim',taskId:'race'});process.send({event:'result',result});}catch(error){process.send({event:'result',error:error?.code??String(error)});}finally{fs.linkSync=link;process.disconnect();}

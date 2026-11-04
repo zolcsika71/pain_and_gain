@@ -1049,3 +1049,33 @@ the same eight-cell scan without regaining ranged exposure avoided by the
 original first choice. If none exists, it retains that original emergency
 escape. Adjacency, tactics, ownership and all deployment switches are unchanged;
 independent healer movement and reactive pursuit cycles remain explicit limits.
+
+### Existing ranged exposure during an adjacent escape — 2026-10-22
+
+The support preference above now also avoids an unnecessary existing ranged
+envelope. In a generated observation, a ranged unit at (10,10) faces melee at
+(9,10), with a healer at (10,12) and an enemy shooter at (10,7). The original
+choice (11,9) escapes melee but remains at range 2 from the shooter. Choice
+(11,11) escapes both while retaining the healer within range 3 and the melee
+target within ranged attack reach.
+
+Within the same at-most-eight-cell scan, retain the first support-preserving
+escape, then replace it only if another support-preserving escape removes at
+least one of its functioning ranged sources and regains none. Equal or
+incomparable exposure sets retain the earlier choice; fewer sources alone cannot
+justify exchanging one shooter for another. With no reachable healer this same
+exposure preference applies. If every legal exit loses current healing access,
+keep the original emergency escape. All terrain, occupancy, reservation,
+new-exposure, melee, target-range and actor eligibility guards remain unchanged.
+No damage estimates, path searches, persistent state or pre-contact kiting are
+added. A candidate outside all ranged envelopes can end the scan early.
+
+Three regression checks fail on the original selector. After correction,
+26 generated adjacent-retreat checks and 34 affected movement/tactics/real-tick
+checks pass, with no failures/skips. Build generation/check and focused syntax
+checks pass. Runtime edits are limited to `movement.js` and the generated build
+ID; no switches change. Evidence is retained under
+`/Users/zoltanka/.local/share/pain-and-gain-combat-retreat-20261022-560a3c37/`.
+This verifies snapshot selection, bounded terrain reads and compatible commands,
+not Arena displacement, prevented damage, survival, CPU benefit or match results.
+No match, worker, commit or push is part of this change.

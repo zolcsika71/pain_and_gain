@@ -47,56 +47,26 @@ are preserved. Changed-proposal diagnostic masks include holds (the generated
 original slots produce `[2,14]`); cancellation emits `[14,null]`, release
 `[0,null]`. Masks remain proposals, not displacement claims.
 
-### Publication candidate qualification (2026-10-26)
+Starting local build (including unpublished adjacent-retreat work):
+`2b62deda2635bc3fc58d7b3498ce5319d8a89df078f1c522bd7bdca2c9e9c6d6`.
+New inactive build:
+`dc0eead71deb40cf2456a15eed3e0f06df39d6a4c53cb9417632569a019eccee`.
+The planning baseline remains `83f8287076152001504f9683b46f884e81ea03b5`.
 
-This inactive candidate is assembled from parent
-`83f8287076152001504f9683b46f884e81ea03b5` plus only the reviewed 15-file
-integration delta and candidate-specific build/document bindings. Parent runtime
-build: `138bda3534e1494e132e0c5987b47d40986ed841dcace1634347de282c86a76d`.
-Candidate build:
-`2897411faede1db7f18be6e2a7966ce8c01ab7b88fec840228256d7228dbe749`.
-No publication, activation, trial, staging, commit, push or worker is performed.
-All experimental switches remain off; the existing escort remains on.
-
-The candidate uses the parent's `movement.js` and adjacent-retreat tests.
-Unpublished retreat changes, coordinator additions, storage work, unrelated
-historical-review removals, untracked work and the prompt deletion are excluded.
-Parent historical review text below is preserved. This is a sparse materialization
-of runtime, selected generated-test dependencies, required syntax tooling and
-these documents; omitted assets are not proposed deletions.
-
-Actual candidate validation: 115 focused hold/joint/integration checks, 509 checks
-across the remaining 21 caller suites and 85 checks across adoption-flow,
-slot-sampler and three escort suites; **709 pass across 29 files**, with zero
-failures/skips. Each selected test file ran once against this candidate. The 12-check
-difference from the earlier composite run is the excluded unpublished retreat
-coverage. The commands below are unchanged file selections. Import/read-site
-inspection preceded execution: computed loop/config hooks resolve within the
-candidate; proposal hooks call runtime entries directly; selected inputs are
-runtime source or generated JavaScript, with no historical reader entry point.
-All 4096 support outcomes, maximum work and adverse fixtures remain covered.
-
-Candidate build generation/check, `npm run check`, explicit changed-source/test
-syntax, patch whitespace and affected link/anchor checks pass. Contemporaneous
-parent, assembly, pre-test and final source bindings, exact commands/results,
-reproducible patch and original-state preservation checks are retained together at:
-`/Users/zoltanka/.local/share/pain-and-gain-evidence/opening-hold-publication-candidate-20261026-6mw7vrjs/`.
-The original working tree, HEAD, index, worktrees and local changes are preserved.
-No `npm test`, historical payload read or repository-wide content hash is performed
-in candidate preparation. Generated success establishes no Arena CPU, actual route
-availability, capture causation or gameplay benefit; the original partial/
-non-displacement/refresh and release limitations below still apply.
-
-Earlier composite-local integration checkpoint (retained, not this candidate):
-starting build `2b62deda2635bc3fc58d7b3498ce5319d8a89df078f1c522bd7bdca2c9e9c6d6`,
-integrated build `dc0eead71deb40cf2456a15eed3e0f06df39d6a4c53cb9417632569a019eccee`;
-636+85=721 generated checks across 29 files and a 115-check focused rerun passed.
-That runtime included unpublished retreat work, so its build/validation could not
-identify this task-only candidate. Its preservation audit mistakenly hashed
-repository-wide bytes, including historical fixture JSON; those payloads were
-not parsed or used as evidence. No managed `replay_logs/` files were in that hash
-scope. This disclosed exception belongs to that earlier task and is not erased
-by the candidate's narrower preparation.
+Generated verification: 636 checks across 24 selected opening/joint/hold, route,
+centre, shared capture/contest, engagement and ordinary caller suites, plus 85
+checks across adoption-flow, slot-sampler and three escort suites. Source/import
+inspection includes computed loop/config hooks; selected tests load runtime source
+and generated JavaScript inputs, not historical readers. The focused three-entry
+command below now contains 115 checks. Build generation/check, `npm run check`,
+explicit changed-module/test syntax and documentation/whitespace checks pass.
+No `npm test`, Arena match, activation, storage change or Git write occurred.
+A preservation audit mistakenly hashed repository-wide bytes, including historical
+fixture JSON; those payloads were not parsed or used as evidence. No managed
+`replay_logs/` files were in that hash scope. Further checks were narrowed.
+Generated success establishes no Arena CPU, actual route availability, capture
+causation or gameplay benefit; the original partial/non-displacement/refresh and
+release limitations below still apply.
 
 Exact generated-only affected selection (no glob/name filters):
 
@@ -105,10 +75,10 @@ node --test tests/unit/opening-hold-joint.test.js tests/unit/opening-joint-propo
 node --test tests/unit/opening-route-adoption-flow.test.js tests/unit/opening-route-slot-sampler.test.js tests/unit/healer-escort.test.js tests/unit/healer-escort-flow.test.js tests/unit/healer-escort-disabled-flow.test.js
 ```
 
-The candidate leaves the original local work and index untouched. Its patch
-contains only the 15 listed task files; unchanged dependencies and omitted assets
-are not patch deletions. Older rollback copies below belong to their own
-integrations and must not overwrite later work. No rollback is performed here.
+The integration preserves the starting unpublished work and index. The generated
+build necessarily includes the unchanged local movement source. Older rollback
+copies below belong to their own integrations; applying them would overwrite
+later work. No rollback, staging, commit or push is performed here.
 
 The original move-only test-only evidence was promoted without a policy change to
 [opening-joint-proposals.js](../../src/strategy/opening-joint-proposals.js).
@@ -184,10 +154,6 @@ movement. Long/escaped IDs cannot enlarge the slot-only field/projection.
 
 ### Production qualification and remaining limitations
 
-The generated qualification below records the original 2026-10-19 integration
-checkpoint, before the manual trial summarized in the later-review subsection.
-Its statements of unknown live behavior describe that earlier checkpoint.
-
 The new real-tick wiring regression failed before integration (two departing
 commands instead of four), then passed. All48 original focused checks are
 retargeted to production, preserving their assertions; non-convergence now
@@ -206,9 +172,8 @@ through24; it is not Arena capture evidence. Original congestion, no-response,
 stationary-healer and partial-execution adverse stops remain. The compliant
 partial case still uses eight extra refresh queries/800 fixed reported operations
 versus baseline and stops at8, not5. Neither local work nor fixed generated ops
-is Arena CPU. At that integration checkpoint, sustained Arena progress and
-benefit remained unverified; no trial or activation had been prepared. Later
-observations below do not establish alternative routes, arrival or benefit.
+is Arena CPU. Actual route availability, sustained Arena progress and benefit
+remain unknown; no trial or activation is prepared.
 
 Focused generated-only entry points (no name filters/historical readers):
 
@@ -221,23 +186,6 @@ retained in the integration receipt directory named below. Build generation/chec
 `npm run check`, separate new-module/changed-test syntax, relative links/anchors
 and whitespace checks are required. Package configuration is unchanged, so the
 new module's syntax check is explicit: `node --check src/strategy/opening-joint-proposals.js`.
-
-### Later retained trial review (2026-10-19)
-
-The retained review of replay `6ad62e0289c156ca6ad6b987`, Odiodin v12, verifies
-trial build `a1c7f13d9adafb1b4a7a25a05a5b3e10d2166702081bd542f0c4503054174ab7`.
-Human coverage is ticks1–27, not the full859-tick match. Joint proposals ran at
-3,9,10,11. All37 departing and119 centre requested steps reached their requested
-cells in subsequent observations; functioning mission-owned support held.
-Convergence holds at18–21 exhausted the original stall bound, terminating the
-mission at22 without observed arrival/capture. No counterfactual baseline was
-evaluated and no comparative benefit was demonstrated. Route-cache contents and
-local certificates were unlogged; no alternative route availability is inferred.
-Owned support checks do not promise support after release. Keep the experiment
-disabled; this records existing evidence, not authorization for another trial.
-
-Source receipt (no replay reread):
-`/Users/zoltanka/.local/share/pain-and-gain-evidence/opening-joint-functional-trial-20261019-RoI6tY/gameplay-review-jxFIHm/report.json`.
 
 ### Exact rollback
 

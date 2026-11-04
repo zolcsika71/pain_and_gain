@@ -1,5 +1,96 @@
 # Project layout
 
+`flag-raid-contest.js` owns the [inactive local mixed-group fallback](flag-raid-2026-10-28.md#local-supported-mixed-quartet--inactive-integration-2026-11-01).
+The existing loop passes default-off `raidLocalGroupExperiment` through flag raid;
+it requires the raid and group-detour options. Only after original group selection
+fails may a quiet deficit admit an already-supported healer/two-ranged/melee
+quartet. The same planner, detour, executor map, clocks and four-member support
+proofs are reused. Marked roles/state and safe outside-support closure are
+rechecked during continuation; ordinary movement after release is unchanged.
+The [clock amendment](flag-raid-2026-10-28.md#mixed-recovery-when-the-third-gun-cannot-fit--inactive-correction-2026-11-04)
+also permits a local quartet when even the nearest third gun within 24 cannot
+assemble and reach the quiet objective under 48. Remote ownership keeps marked
+quartets travelling until observed local arrival begins defense.
+The option is false and public live evidence qualification remains incomplete.
+
+`src/strategy/melee-travel-passage.js` owns the [inactive shared melee passage](flag-raid-2026-10-28.md#shared-melee-passage--inactive-integration-2026-10-30).
+Flag raid admits at most one existing quiet healer/melee formation per observation
+when group detour is enabled. A bounded clearance field guides the healer and
+followers gather using the existing independent support proof from
+`group-travel-detour.js`. Actual steps require current vacancies and reservations;
+no persistent membership, route query, timer or movement pass is added. The local
+check includes the helper; unsupported geometry retains ordinary selection.
+
+`src/strategy/paired-retreat.js` owns the [inactive paired escape selector](flag-raid-2026-10-28.md#paired-retreat--inactive-runtime-integration-2026-10-30).
+`flag-raid.js` collects already-admitted local choices and calls it before the
+unchanged contest withdrawal/merge. One tick-local pair may replace its own
+escape steps after four-outcome support proofs; no persistent membership,
+route query, timer or movement pass is added. Pair diagnostics include reported
+work and snapshot member slots. Default-off flag raid and escort remain unchanged.
+
+`src/strategy/group-travel-detour.js` owns the [inactive group-detour integration](flag-raid-2026-10-28.md#bounded-group-detour--inactive-runtime-integration-2026-10-29).
+`raidGroupTravelDetourExperiment = false` requires compatible flag raid; the loop
+passes the validated option through raid to its existing contest helper. Only
+admitted quiet travel, its assembly, or already assembled staging can use the bounded field. Assembly routes
+outside guns to vacant support cells while the healer and supported guns hold;
+assembled travel shares the ordinary independent support proof. Otherwise
+oversized quiet travel shrinks padding to fit the original cell cap, builds goal
+and shared-waypoint fields, and selects the healer first with a directional
+exclusion for following guns. Current member cells cannot be traversed; no future
+vacancy or support is assumed. Already-fitting travel retains its rear waypoint
+and original ordering; assembly keeps its original window and single field. See
+the [clearance amendment](flag-raid-2026-10-28.md#coordinated-clearance--inactive-runtime-integration-2026-10-29)
+for versioned fitted-branch accounting. One selector runs per observation. See the
+[assembly amendment](flag-raid-2026-10-28.md#quiet-assembly-passage--inactive-correction-2026-10-29).
+Unavailable routes retain ordinary selection. Existing escape reservations may
+cancel a certified step into an owned hold before the original single executor.
+Group diagnostics expose the new field costs; no new route cache, owner or timer
+is introduced. The [strict-goal fallback](flag-raid-2026-10-28.md#strict-goal-progress-fallback--inactive-integration-2026-10-30)
+can reduce the existing goal field with at most one extra waypoint-distance cell
+when no ordinary waypoint step is legal. Support and work ceilings stay unchanged. The old test fixture re-exports runtime, with no test/Node import
+into Arena code. The local check command includes both group helpers. The [staged extension](flag-raid-2026-10-28.md#safe-staged-approach--inactive-integration-and-rated-review-2026-10-30)
+uses a bounded safe local approach and the same clearance machinery; its first
+rated review rejected ordinary travel-buffer steps, so live acceptance remains failed.
+
+`src/strategy/early-flag-priority.js` owns the [inactive early flag integration](flag-raid-2026-10-28.md#early-flag-priority--inactive-runtime-integration-2026-10-29).
+`raidEarlyFlagPriorityExperiment = false` requires compatible flag raid; the loop
+passes the validated option into `flag-raid.js`. Only admitted new/retained scout
+target ranking changes when enabled. Route/cache lifecycle and the single movement
+pass remain shared. The legacy generated fixture delegates to runtime; no Node.js
+or test dependency enters runtime. No active deployment or live benefit is implied.
+
+`src/tactics/healing-coordination.js` owns the separate default-off
+[bounded healing integration](flag-raid-2026-10-28.md#bounded-healing--inactive-runtime-integration-2026-10-28).
+Only compatible active flag raid can enable it. The existing tactics executor
+prepares one tick-local model, selects healing in original actor order and feeds
+actual call returns directly back to it. Pure healers may redistribute; hybrids
+retain ordinary selection and combat compatibility. No movement, route, persistent
+state or extra action pass is added. Unsupported observations use ordinary healing.
+
+`src/strategy/two-wing.js` owns the separate default-off
+[two-wing runtime candidate](two-wing-test-only-2026-10-27.md#inactive-runtime-integration--2026-10-27).
+It derives two six-member formations from observed birth geometry, assembles
+through supported direct steps, approaches compactly and uses actual bounded
+Arena CostMatrix/searchPath reports for shallow pincer or concentrated routes.
+A dedicated executor map enters the original single movement pass; priority or
+coordination failure releases all actors to existing ordinary movement/recovery.
+Scouts, birth membership, escort, healing and combat remain unchanged. Other
+movement experiments must be off; generated qualification is not live benefit.
+
+Its later [compact mode](two-wing-test-only-2026-10-27.md#compact-contact-mode--inactive-integration-2026-10-27)
+retains gapped acquisition/travel, then serially reforms through the same controller
+before a lane-preserving contact approach. Default mode and switch stay unchanged;
+nominal group-readiness evaluation remains outside runtime.
+
+`src/strategy/opening-army-concentration.js` owns a separate default-off opening
+filter after departing/centre preparation. It may replace already-safe army steps
+with owned holds and own tick-local ordinary scout holds near remaining army
+destinations. A loop-private acquisition separation limit follows the existing
+mission lifecycle; it never enters route/cache or progress state. One movement
+pass still handles every actor. The [concentration contract](opening-centre-support-test-only-2026-10-17.md#inactive-army-concentration-guard--2026-10-27)
+defines compatibility, cancellation, bounds and evidence limits. Statements below
+that scouts remain ordinary describe the baseline with this new switch off.
+
 Opening's default-off `openingJointProposalsExperiment` and separate
 `openingHoldJointProposalsExperiment` use one private shared core in
 [`opening-joint-proposals.js`](../../src/strategy/opening-joint-proposals.js)
@@ -66,6 +157,15 @@ The current tick flow is:
 
 The game-state log is an observation before this tick's actions, not a report of their results. Membership evidence describes the bookkeeping state after its production update; it is not formation or squad-behavior evidence. M2 membership-only, M3 action, and current version-2 CPU-covering closures remain distinguishable. M3 decisions include explicit holds and no-actions; attempts record the original method, argument coordinates, and direct numeric return or `null` when no numeric value was returned. `OK` proves scheduling, not displacement, damage, or healing, and a missing attempt remains unknown. A CPU sample is elapsed wall time through its call; its own emission and the closure follow it, so derived headroom is not guaranteed final headroom or differential logging overhead. The allocation diagnostic describes a planner decision and fallback objective, not an issued `moveTo`, successful movement, capture, or benefit. Escort assignment/release diagnostics describe planner transitions. Health changes across ticks do not by themselves prove action causality. Logging does not change action order.
 
+`src/tactics/combat-approach-support.js` owns the separate default-off
+[prepared-approach gate](opening-frontline-support-2026-10-15.md#inactive-prepared-approach-support-gate--2026-10-27).
+When enabled, the executor prepares ordinary plans once in original order and
+mirrors retreat reservations privately, then defers eligible melee approaches
+only when the prepared healer outcomes certify that hold. It reuses the existing
+two-pause engagement budget and exact healer commands. No searches, ownership,
+tactical changes or second movement pass are added. Opaque first steps use a
+conservative adjacent-cell envelope; generated progress is not a live benefit.
+
 `src/tactics/body.js` checks for functioning body parts (`hits > 0`). `src/tactics/targets.js` chooses the nearest eligible target, breaking equal-range ties by ID and then observation order. Movement considers enemies within five tiles; this keeps combat positioning local while preserving the flag objective when enemies are farther away. The local healing candidate counts functioning HEAL parts and ranks living injured owned targets (including self once) within range 3 by `min(HP deficit, nominal capacity)`, then shortest range and lexicographic ID. Capacity is 12 per functioning HEAL at range 0–1 (`heal`) or 4 at range 2–3 (`rangedHeal`); self has no unconditional priority. This stateless selector does not reserve healing or predict engine effects. See the [policy and offline evidence](healing-capacity-selection-2026-10-10.md); the historical baseline instead used self-first/nearest-ally selection. Available healing takes priority over conflicting attacks: `heal` can accompany `rangedAttack`, but not `attack`; `rangedHeal` excludes both attacks. Without healing, adjacent creeps with both attack parts can use both attacks. Tactical actions are chosen after movement commands, using current observed positions rather than predicted positions.
 
 The bot maintains per-creep combat-target IDs and a one-tick boundary-grace counter. Normal injured-ally support is recomputed from current positions each tick; the activated escort experiment can additionally retain one healer/melee pair for at most 12 ticks. The disabled `src/squads/pair.js` experiment uses stable membership to coordinate one combat leader and healer for at most 24 ticks, with a three-tick failed-progress limit. It does not change healing, attacks, or objectives, and does not implement formations, retreat, or overlays. See [pair eligibility, precedence, and recovery](squad-pair-experiment-2026-10-02.md). Further modules belong under the requested `src/` folders only when the corresponding behavior is introduced.
@@ -94,7 +194,35 @@ Local Node.js tests import the pure selection and execution modules. Arena-speci
 
 The default-off `healerUsefulClosingExperiment` passes a bounded, current flag-derived healing multiplier into the executor. After existing owners and pressure retreat, `src/tactics/healer-closing.js` may replace only an ordinary pure-healer hold with a validated range-two-to-one step. It reuses the exported neighbour evaluator and the existing adjacent `move(direction)` actuator. The retained test fixture re-exports this policy rather than maintaining another implementation. Closing never reserves a destination or creates persistent state; disabled mode evaluates neither the policy nor the flag adapter. See the [integration/rollback contract](healer-useful-closing-test-only-2026-10-17.md#current-inactive-runtime-integration).
 
+`src/strategy/flag-raid.js` owns the separate default-off
+[flag-capture/evasion profile](flag-raid-2026-10-28.md). Two scouts chain safe
+territory targets; the army now actively follows a shared safe-flag field instead
+of waiting at spawn. Its private `flag-raid-contest.js` helper can pin a bounded
+three-ranged/one-healer group to a valuable flag, assemble with healing access and
+selectively close when current nominal strength permits. Other units evade;
+reinforcement, health/support failure, stalls or deadline return the group to raid
+evasion/travel. It adds no native searches or graph field. Its loop-exclusive
+map enters the existing objective-owner/single movement pass; tactical actions
+remain unchanged, but raid-time escort acquisition/rejoin are bypassed. It uses
+at most2 native queries/maxOps1000, bounded fresh matrices and observed scout-route
+progress, plus one per-tick graph field bounded at10,000 cells/80,000 edges. Shared
+terrain reads are at most10,000; no formation or survival guarantee. Other profiles/defaults are unchanged.
+
 ## Explicit transport and local replay imports
+
+`tools/arena-evaluation.js` owns finite foreground evaluation state, session
+budgets, cooperating-client ownership and baseline restoration.
+`arena-evaluation-adapter.js` binds explicit new matches to the existing pinned
+transport/readers; `arena-evaluation-audit.py` checks optional shared-passage
+certificates alongside their existing safety audits. They stay outside `src/`.
+Codex supplies actual UI observations and development decisions; no worker or
+model API is launched. See [start/resume and evidence limits](arena-evaluation-workflow.md).
+
+`tools/collect-matches.js` is the bounded, opt-in collection coordinator candidate.
+Its explicit observed-ID scope, durable queue and finite serial cycles wrap existing
+discovery/handoff, not another transport or storage system. The control files live
+under the dedicated spool's `collection/` directory. It is not activated; see
+[the contract](bounded-collection-coordinator.md) and its focused offline tests.
 
 `tools/retrieve-intent.js` is the explicitly selected single-intent handoff.
 It verifies discovery evidence/eligibility under the spool lock, retains a
@@ -220,3 +348,52 @@ retired sources separate. It does not add gameplay logic, runtime logging, or
 counterfactual/strategic conclusions. Commands and limitations are in the
 [README](../../README.md#bounded-historical-index); the first bounded decision
 is recorded [here](historical-evidence-cycle-2026-10-02.md).
+
+
+### Inactive outer rally
+
+`src/strategy/outer-rally.js` owns one tick1 whole-army fallback objective behind
+`outerRallyExperiment = false`. It ranks flags from current geometry and nominal
+penalties, pins one target through capture and releases on invalid binding. It
+adds no searches or movement ownership; the loop retains the same ordinary
+movement/tactics pass. Other movement experiments except the separate supported
+contact, owned-rally healer and ranged-screen options must be off; escort stays
+unchanged. See [contract and validation](outer-rally-2026-10-27.md).
+
+### Inactive supported contact approaches
+
+`src/tactics/first-contact-approach.js` owns the separately default-off
+`firstContactApproachExperiment`. The existing executor preparation pass supplies
+unchanged healer orders and ordinary approach plans. Only eligible pure melee/
+ranged approaches may become proven adjacent direct steps or bounded holds,
+using the original engagement pause count. Shared outcome projection remains in
+`combat-approach-support.js`; its original melee-only option is unchanged and
+cannot be combined. One original movement pass executes the plans; healing,
+combat, escort, membership and route/cache state are unchanged. This can compose
+with the outer objective but is not a whole-army formation controller. See the
+[contract and evidence limits](first-contact-approach-2026-10-27.md).
+
+### Inactive proactive rally healer support
+
+`src/tactics/rally-healer-support.js` owns `rallyHealerSupportExperiment = false`.
+It requires outer rally plus supported contact and currently owned holding state.
+Before the unchanged contact proof, it replaces healthy ordinary healer fallbacks
+near that flag with proven holds or unique safe adjacent steps. Injury or any
+escort/pair/objective/engagement owner bypasses the whole correction. It preserves
+current covered weapons across healer move/stay outcomes; the contact proof then
+checks weapon outcomes. At most24 extra cells/terrain reads,25 group proofs and
+7,425 support comparisons; no searches, new timers or extra movement pass.
+Healing, attacks, ownership and the original two-pause limit remain unchanged.
+See [contract and generated-only evidence](rally-healer-support-2026-10-27.md).
+
+### Inactive ranged screening
+
+`src/tactics/ranged-screen.js` owns `rangedScreenExperiment = false`, requiring
+supported contact. It postprocesses the same prepared map after unchanged healer/
+contact preparation: an isolated multi-shooter entry can spend the original
+pause allowance, while an outgunned in-range pure ranged actor can take a unique
+supported exposure-reducing adjacent step. Readiness uses conservative prepared
+peer envelopes; support uses one same actual healer through every stay/step.
+Healer orders, attacks/healing, owners, escort and existing retreats remain intact.
+No new timer, query or movement pass; explicit added work and the adverse
+strength mismatch are in the [contract](ranged-screen-2026-10-27.md).

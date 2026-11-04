@@ -45,6 +45,58 @@ const knownUnit = c => typeof c?.id === 'string' && c.id.length > 0 && typeof c.
     c.hits >= 0 && c.hitsMax > 0 && c.hits <= c.hitsMax && Array.isArray(c.body) && c.body.length <= 50 &&
     c.body.every(p => partTypes.has(p.type) && Number.isFinite(p.hits) && p.hits >= 0 && p.hits <= 100);
 
+export const rangedFocusLimits = Object.freeze({ pairChecks: 196, healingSelections: 14 });
+
+// One current-observation target, never a movement request or a damage forecast.
+// All eligible shooters share the same flag modifiers, so functioning ranged
+// parts rank their nominal participation without assuming neutral flag effects.
+export function planRangedFocus(observation, friends, enemies, damagedFriends) {
+    const work = { pairChecks: 0, healingSelections: 0 };
+    const none = () => ({ target: null, participants: [], work });
+    const same = (a, b) => Array.isArray(a) && a.length === b.length && Array.from(a).every((c, i) => c === b[i]);
+    const all = observation?.creeps;
+    if (!Number.isSafeInteger(observation?.tick) || observation.tick < 1 ||
+        !Array.isArray(all) || all.length > 28 || !Array.isArray(friends) || friends.length > 14 ||
+        !Array.isArray(enemies) || enemies.length > 14 ||
+        !Array.from(all).every(c => Array.isArray(c?.body) && Array.from(c.body).every(p => p && typeof p === 'object') &&
+            knownUnit(c) && c.exists === true && c.x >= 0 && c.x < 100 && c.y >= 0 && c.y < 100) ||
+        new Set(all.map(c => c.id)).size !== all.length ||
+        !same(friends, all.filter(c => c.my)) || !same(enemies, all.filter(c => !c.my && c.hits > 0)) ||
+        !same(damagedFriends, friends.filter(c => c.hits > 0 && c.hits < c.hitsMax))) return none();
+    const shooters = [];
+    for (const c of friends) {
+        const parts = count(c, 'ranged_attack');
+        if (c.hits <= 0 || !parts) continue;
+        work.healingSelections++;
+        if (selectHealingDecision(c, damagedFriends).action?.method !== 'rangedHeal') shooters.push({ c, parts });
+    }
+    let best = null;
+    for (const target of enemies) {
+        const participants = []; let parts = 0;
+        for (const shooter of shooters) {
+            work.pairChecks++;
+            if (range(shooter.c, target) <= 3) { participants.push(shooter.c); parts += shooter.parts; }
+        }
+        if (participants.length < 2) continue;
+        const healingParts = count(target, 'heal');
+        if (!best || parts > best.parts || parts === best.parts && (healingParts > best.healingParts ||
+            healingParts === best.healingParts && (target.hits < best.target.hits ||
+                target.hits === best.target.hits && target.id < best.target.id)))
+            best = { target, participants, parts, healingParts };
+    }
+    return best ? { target: best.target, participants: best.participants, work } : none();
+}
+
+export function applyRangedFocus(baseline, creep, enemies, focus) {
+    const shot = baseline.actions.find(a => a.method === 'rangedAttack');
+    // Retain a qualified accepted-intent spillover instead of redirecting it
+    // back to the nominally covered target. Neither path proves a kill.
+    if (!shot || baseline.reason === 'ranged-spillover' || !focus?.participants?.includes(creep) || !enemies.includes(focus.target) ||
+        focus.target.my || focus.target.hits <= 0 || range(creep, focus.target) > 3) return baseline;
+    return { ...baseline, reason: 'ranged-focus',
+        actions: baseline.actions.map(a => a === shot ? { ...a, target: focus.target } : a) };
+}
+
 export function selectSpilloverDecision(creep, enemies, healing, context) {
     const baseline = selectCombatDecision(creep, enemies, healing);
     const ranged = baseline.actions.find(a => a.method === 'rangedAttack');

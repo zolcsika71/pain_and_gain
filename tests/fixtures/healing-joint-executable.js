@@ -7,6 +7,11 @@ const none = actorId => ({ actorId, targetId: null, method: null, nominal: 0, pl
 
 export async function runJointHealingTick(world, { order = world?.friends, movement = false } = {}) {
     const problem = prepareJointHealingOracle(world, { executionOrder: order });
+    return runPreparedHealingTick(world, problem, { order, movement });
+}
+
+// Both test-only policies use this same return-aware production-executor seam.
+export async function runPreparedHealingTick(world, problem, { order = world?.friends, movement = false } = {}) {
     // Invalid/duplicate observations are not executable fixtures. Never silently
     // deduplicate actors or issue a second healing action to repair bad input.
     if (!problem.supported) return { executed: false, reason: problem.reason, calls: [], solves: [] };

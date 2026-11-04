@@ -709,3 +709,304 @@ for (const row of temporaryRootRightBoundaryCases) {
         assert.deepEqual(parents, row.parents);
     });
 }
+
+// Frozen matrix and mixed-reference cases from accepted coding-pilot-20261021-e44c8ac3.s01.
+// Keep inline in this root-level file, outside inventory reference scans.
+const boundaryInteractionFixture = {
+    "matrix": {
+        "parents": [
+            "/private/tmp",
+            "/private/var/folders/aa/bb/T"
+        ],
+        "aliases": [
+            {
+                "raw": "/tmp",
+                "canonical": "/private/tmp"
+            },
+            {
+                "raw": "/private/tmp",
+                "canonical": "/private/tmp"
+            },
+            {
+                "raw": "/var/folders/aa/bb/T",
+                "canonical": "/private/var/folders/aa/bb/T"
+            },
+            {
+                "raw": "/private/var/folders/aa/bb/T",
+                "canonical": "/private/var/folders/aa/bb/T"
+            }
+        ],
+        "prefixes": [
+            "pain-gain-",
+            "scout-hold-cache-",
+            "historical-index-"
+        ],
+        "suffix": "alpha_1.2-x",
+        "validLeft": [
+            "",
+            " ",
+            "\n",
+            "\t",
+            "\u00a0",
+            "'",
+            "\"",
+            "`",
+            "(",
+            "[",
+            "{",
+            "<",
+            ">",
+            "="
+        ],
+        "validRight": [
+            "",
+            "/child.json",
+            " ",
+            "\t",
+            "\n",
+            "\u00a0",
+            "'",
+            "\"",
+            "`",
+            ")",
+            "]",
+            "}",
+            "<",
+            ">",
+            ",",
+            ";"
+        ],
+        "invalidLeft": [
+            "x",
+            "/",
+            "../",
+            "file://",
+            "https://example.invalid",
+            "\u00e9",
+            "\ud83d\ude42",
+            ")",
+            "]",
+            "}",
+            ",",
+            ";"
+        ],
+        "invalidRight": [
+            "+copy",
+            "@copy",
+            "%20copy",
+            "#copy",
+            "?copy",
+            ":copy",
+            "\\copy",
+            "\u00e9",
+            "\u4e2d",
+            "\ud83d\ude42"
+        ]
+    },
+    "mixedCases": [
+        {
+            "name": "aliases deduplicate and sort",
+            "text": "/tmp/pain-gain-z /private/tmp/pain-gain-z /tmp/pain-gain-a",
+            "parents": [
+                "/private/tmp",
+                "/private/var/folders/aa/bb/T"
+            ],
+            "expected": [
+                "/private/tmp/pain-gain-a",
+                "/private/tmp/pain-gain-z"
+            ]
+        },
+        {
+            "name": "rejected left then valid",
+            "text": "x/tmp/pain-gain-bad /tmp/scout-hold-cache-ok",
+            "parents": [
+                "/private/tmp",
+                "/private/var/folders/aa/bb/T"
+            ],
+            "expected": [
+                "/private/tmp/scout-hold-cache-ok"
+            ]
+        },
+        {
+            "name": "rejected right then valid",
+            "text": "/tmp/pain-gain-bad+copy /var/folders/aa/bb/T/historical-index-ok",
+            "parents": [
+                "/private/tmp",
+                "/private/var/folders/aa/bb/T"
+            ],
+            "expected": [
+                "/private/var/folders/aa/bb/T/historical-index-ok"
+            ]
+        },
+        {
+            "name": "bad duplicate occurrence cannot hide valid",
+            "text": "/tmp/pain-gain-a+copy /private/tmp/pain-gain-a",
+            "parents": [
+                "/private/tmp",
+                "/private/var/folders/aa/bb/T"
+            ],
+            "expected": [
+                "/private/tmp/pain-gain-a"
+            ]
+        },
+        {
+            "name": "comma is right delimiter only",
+            "text": "/tmp/pain-gain-a,/tmp/pain-gain-b",
+            "parents": [
+                "/private/tmp",
+                "/private/var/folders/aa/bb/T"
+            ],
+            "expected": [
+                "/private/tmp/pain-gain-a"
+            ]
+        },
+        {
+            "name": "semicolon is right delimiter only",
+            "text": "/tmp/pain-gain-a;/tmp/pain-gain-b",
+            "parents": [
+                "/private/tmp",
+                "/private/var/folders/aa/bb/T"
+            ],
+            "expected": [
+                "/private/tmp/pain-gain-a"
+            ]
+        },
+        {
+            "name": "whitespace and quoted aliases",
+            "text": "\u00a0\"/tmp/scout-hold-cache-z\"\n\t`/private/var/folders/aa/bb/T/pain-gain-a`",
+            "parents": [
+                "/private/tmp",
+                "/private/var/folders/aa/bb/T"
+            ],
+            "expected": [
+                "/private/tmp/scout-hold-cache-z",
+                "/private/var/folders/aa/bb/T/pain-gain-a"
+            ]
+        },
+        {
+            "name": "foreign parent and valid alias",
+            "text": "/var/folders/cc/dd/T/pain-gain-bad /var/folders/aa/bb/T/pain-gain-ok",
+            "parents": [
+                "/private/tmp",
+                "/private/var/folders/aa/bb/T"
+            ],
+            "expected": [
+                "/private/var/folders/aa/bb/T/pain-gain-ok"
+            ]
+        },
+        {
+            "name": "empty allowlist",
+            "text": "/tmp/pain-gain-a /var/folders/aa/bb/T/pain-gain-b",
+            "parents": [],
+            "expected": []
+        },
+        {
+            "name": "one allowed parent only",
+            "text": "/tmp/pain-gain-a /var/folders/aa/bb/T/pain-gain-b",
+            "parents": [
+                "/private/tmp"
+            ],
+            "expected": [
+                "/private/tmp/pain-gain-a"
+            ]
+        },
+        {
+            "name": "incomplete and complete names",
+            "text": "/tmp/pain-gain-incomplete- /tmp/historical-index-alpha_1.2-x",
+            "parents": [
+                "/private/tmp",
+                "/private/var/folders/aa/bb/T"
+            ],
+            "expected": [
+                "/private/tmp/historical-index-alpha_1.2-x"
+            ]
+        },
+        {
+            "name": "duplicate parents preserved",
+            "text": "/tmp/pain-gain-a /private/tmp/pain-gain-a /tmp/historical-index-z",
+            "parents": [
+                "/private/tmp",
+                "/private/tmp"
+            ],
+            "expected": [
+                "/private/tmp/historical-index-z",
+                "/private/tmp/pain-gain-a"
+            ]
+        }
+    ]
+};
+
+test('matrix: valid-pairs', () => {
+    for (const alias of boundaryInteractionFixture.matrix.aliases)
+        for (const prefix of boundaryInteractionFixture.matrix.prefixes)
+            for (const left of boundaryInteractionFixture.matrix.validLeft)
+                for (const right of boundaryInteractionFixture.matrix.validRight) {
+                    const text = `${left}${alias.raw}/${prefix}${boundaryInteractionFixture.matrix.suffix}${right}`;
+                    const expected = [`${alias.canonical}/${prefix}${boundaryInteractionFixture.matrix.suffix}`];
+                    const parents = [...boundaryInteractionFixture.matrix.parents];
+                    const first = referencedTemporaryRoots(text, parents);
+                    assert.deepEqual(first, expected);
+                    assert.deepEqual(parents, boundaryInteractionFixture.matrix.parents);
+                    assert.deepEqual(referencedTemporaryRoots(text, parents), first);
+                    assert.deepEqual(parents, boundaryInteractionFixture.matrix.parents);
+                }
+});
+
+test('matrix: invalid-left', () => {
+    for (const alias of boundaryInteractionFixture.matrix.aliases)
+        for (const prefix of boundaryInteractionFixture.matrix.prefixes)
+            for (const left of boundaryInteractionFixture.matrix.invalidLeft)
+                for (const right of boundaryInteractionFixture.matrix.validRight) {
+                    const text = `${left}${alias.raw}/${prefix}${boundaryInteractionFixture.matrix.suffix}${right}`;
+                    const expected = [];
+                    const parents = [...boundaryInteractionFixture.matrix.parents];
+                    const first = referencedTemporaryRoots(text, parents);
+                    assert.deepEqual(first, expected);
+                    assert.deepEqual(parents, boundaryInteractionFixture.matrix.parents);
+                    assert.deepEqual(referencedTemporaryRoots(text, parents), first);
+                    assert.deepEqual(parents, boundaryInteractionFixture.matrix.parents);
+                }
+});
+
+test('matrix: invalid-right', () => {
+    for (const alias of boundaryInteractionFixture.matrix.aliases)
+        for (const prefix of boundaryInteractionFixture.matrix.prefixes)
+            for (const left of boundaryInteractionFixture.matrix.validLeft)
+                for (const right of boundaryInteractionFixture.matrix.invalidRight) {
+                    const text = `${left}${alias.raw}/${prefix}${boundaryInteractionFixture.matrix.suffix}${right}`;
+                    const expected = [];
+                    const parents = [...boundaryInteractionFixture.matrix.parents];
+                    const first = referencedTemporaryRoots(text, parents);
+                    assert.deepEqual(first, expected);
+                    assert.deepEqual(parents, boundaryInteractionFixture.matrix.parents);
+                    assert.deepEqual(referencedTemporaryRoots(text, parents), first);
+                    assert.deepEqual(parents, boundaryInteractionFixture.matrix.parents);
+                }
+});
+
+test('matrix: invalid-both', () => {
+    for (const alias of boundaryInteractionFixture.matrix.aliases)
+        for (const prefix of boundaryInteractionFixture.matrix.prefixes)
+            for (const left of boundaryInteractionFixture.matrix.invalidLeft)
+                for (const right of boundaryInteractionFixture.matrix.invalidRight) {
+                    const text = `${left}${alias.raw}/${prefix}${boundaryInteractionFixture.matrix.suffix}${right}`;
+                    const expected = [];
+                    const parents = [...boundaryInteractionFixture.matrix.parents];
+                    const first = referencedTemporaryRoots(text, parents);
+                    assert.deepEqual(first, expected);
+                    assert.deepEqual(parents, boundaryInteractionFixture.matrix.parents);
+                    assert.deepEqual(referencedTemporaryRoots(text, parents), first);
+                    assert.deepEqual(parents, boundaryInteractionFixture.matrix.parents);
+                }
+});
+
+for (const row of boundaryInteractionFixture.mixedCases) {
+    test(`mixed: ${row.name}`, () => {
+        const parents = [...row.parents];
+        const first = referencedTemporaryRoots(row.text, parents);
+        assert.deepEqual(first, row.expected);
+        assert.deepEqual(parents, row.parents);
+        assert.deepEqual(referencedTemporaryRoots(row.text, parents), first);
+        assert.deepEqual(parents, row.parents);
+    });
+}

@@ -323,6 +323,196 @@ they are different engines/APIs, not authoritative Arena resolution or copied co
 Current disabled-allocation candidate build:
 `4896ef3596bcca45755413fa8d090a7518bb1ece2ed8d416ea17461109e89215`.
 
+### Generated first-contact support handoff — 2026-10-27
+
+This is a diagnosis/characterization addition, **not a runtime correction**. The
+completed concentration comparison reports opening release at6, contact at41
+and three melee units at nearest-healer range4 by44 in its treatment. The later
+clustering is outside opening ownership; different terrain/sides preclude causal
+comparison. Those summaries establish separation, not which simultaneous actor
+intents caused it. No raw response, map or historical payload is reopened here.
+
+[`first-contact-support-generated.test.js`](../../tests/unit/first-contact-support-generated.test.js)
+uses invented geometry, complete14-member observations and the existing Arena
+transport. Its hooks change only configuration/API observations and capture calls
+to the actual loop/policies. No movement, healing or support selector is replaced.
+All experimental switches remain off, apart from explicit generated opening
+transport cases; deployed config and the enabled escort are unchanged.
+
+**Demonstrated mechanism:** a melee actor at(20,20) approaches an enemy at(18,20).
+An existing ranged ally supplies the contact rule's potential cover, so there is
+no isolated-contact pause. Its sole nearby healer at(22,20) is under ranged
+pressure. Declared static terrain/occupancy leaves one legal pressure escape,
+(23,19). That escape preserves the injured melee's current range-three access
+and every other currently supported weapon, exactly as the pressure contract
+requires. Healing is still selected from the original positions.
+
+Subsequent adjacent positions are supplied explicitly, never inferred from opaque
+`moveTo` targets or return codes. For the melee step(19,20) and healer step(23,19):
+
+| Supplied displacement | Melee/healer distance |
+| --- | --- |
+| Neither |2 |
+| Melee only |3 |
+| Healer only |3 |
+| Both |4 |
+
+The shared all-outcome support proof rejects the combined pair. Ordinary movement
+does not apply that group proof. The healer contract protects current positions,
+not an independently advancing weapon's next cell. Thus both policies can meet
+their existing contracts while their combined outcome loses heal access.
+
+Further cases distinguish related boundaries. With no current pressure, a
+distant injured scout can receive movement priority while current healing still
+targets the nearby injured weapon; independently supplied opposing motion again
+separates them. A healthy flag-bound healer need not close during the two contact
+pauses; exhausting that allowance deliberately resumes ordinary approach. The
+existing rejoin remains a five-observation, pinned-healer return triggered by a
+specific non-closing ranged-only pursuit after those pauses. It does not cover
+adjacent melee combat or every unsupported encounter. Successful, rejected and
+unknown recovery calls do not extend it; support loss, timeout, abandoned-target
+latch and real-loop match rewind keep their existing behavior.
+
+The ownership case starts with a valid opening, supplies at most one-cell enemy
+observations over ten ticks and actual admitted departing observations until the
+original mission releases. Later ordinary separation is outside that support
+guarantee. Subsequent supplied healer arrival restores ranged healing, while the
+adjacent melee keeps attacking. A real escort acquisition separately overrides
+ordinary healer movement and then yields to injury before the single movement
+pass. Blocked terrain retains ordinary injury support; no unsafe escape or second
+movement is manufactured. Both terrain API signatures agree, occupied starting
+cells are plain and the terrain stays fixed.
+
+**One concrete follow-up:** evaluate a separately inactive, bounded contact
+preflight for pure-melee `combat-approach`, starting with the pressure-retreat
+counterexample. Bind it to the healer's actual committed priority decision,
+rather than a recomputed hypothetical retreat. If an approach cannot retain
+current healing across independent outcomes, defer only that approach using the
+existing two-pause allowance; do not replenish it, suppress the healer retreat,
+delay in-range attacks or change tactical healing. The generated witness holds
+the melee and retains the healer step; the existing support proof then passes.
+This is an evaluated admission witness, not an implemented planner. Opaque
+`moveTo` next cells remain unknown and must not be fabricated. A future prototype
+must prove finite release and useful staged progress before runtime integration;
+this witness alone does not establish either strategic benefit or a general fix
+for distant-injury movement.
+
+**Qualification:**15 new generated cases pass. The18 selected existing checks in
+`melee-contact-support.test.js`, `frontline-support-multitick.test.js` and
+`melee-rejoin.test.js` pass and are reused after fixture-only refinements:33
+distinct checks across four explicit files. Import inspection covers36 source
+dependencies, including the dynamically imported loop; its only source-file IO
+is the generated transport's config read. No historical reader is imported.
+An initial invented scout occupied a declared opening route; another proposed
+enemy starting position invalidated the objective arrival advantage. The fixtures
+were corrected to respect the existing admission checks, not to relax them.
+Passing reruns were limited to changed/new fixture coverage and legality controls.
+All failures and exact bindings are retained in the task record.
+
+Unchanged runtime qualification470 is reused under matching bindings. Runtime,
+configuration, build ID, original Git state and immutable candidate stay unchanged;
+there is no build regeneration, repeated `npm run check`, activation or trial.
+Changed-test syntax, task whitespace and affected links pass. Task-only patch,
+before/after bindings, logs and preservation record:
+`/Users/zoltanka/.local/share/pain-and-gain-evidence/first-contact-support-generated-20261027-70y4f7du/`.
+
+No runtime correctness defect is established against the current contracts. The
+specific live attribution gap is the identity-bound melee/healer decision and
+attempt pair immediately before the44 separation, correlated to their subsequent
+positions and the chosen healer escape constraints. The retained summary does
+not supply that pair; generated geometry cannot substitute for it. This task
+neither requests additional evidence nor claims engine damage, healing, survival,
+Arena CPU or gameplay benefit. Prior trial budgets stay exhausted, and the trial
+workspace's post-run scaffolding remains untouched.
+
+### Inactive prepared-approach support gate — 2026-10-27
+
+The recommended follow-up is now implemented behind the separate default-off
+`combatApproachSupportExperiment`. The earlier diagnosis and its evidence limits
+remain historical; this addition does not attribute the live range-four loss.
+[`combat-approach-support.js`](../../src/tactics/combat-approach-support.js)
+can defer only an ordinary pure-melee `combat-approach` with functioning ATTACK
+and MOVE, zero fatigue and no nominal HEAL/RANGED_ATTACK. It never delays an
+in-range attack, recovery/rejoin or an explicit owner. Escort partners and pair
+owners are excluded. Tactical healing and combat stay on current observations.
+
+Enabled execution prepares each ordinary movement decision once, in the original
+actor order, with a private copy of the original retreat reservation set. Failed
+or unknown retreat calls retain reservations exactly as before. Preparation
+issues no commands and writes no engagement state; the original single execution
+pass consumes those exact plans. Objective/engagement overrides, optional healer
+closing and pressure escape keep their original priority, method and target.
+The gate reads the healer's **prepared actual decision**, never recomputes a
+hypothetical escape and never converts its `moveTo` to a direct step.
+
+An opaque `moveTo` is represented by stay plus every in-bounds adjacent cell,
+including walls/occupied cells as a conservative overapproximation. No next path
+cell is guessed. A validated direct `move` has current/target outcomes; a known
+hold has current only. A single living pure healer with functioning HEAL must
+cover the entire independent weapon/healer outcome product within range three.
+If such a witness exists, approach continues. Otherwise `await-committed-healer`
+is allowed only if one healer covers the weapon's current cell across all of
+that healer's outcomes. No certifiable hold means ordinary movement continues;
+different healers cannot be combined into an outcome-by-outcome witness.
+
+The hold consumes the **existing** `supportWaitTicks`: at most two combined
+local/contact/prepared-approach pauses per continuous engagement. Retarget,
+temporary support and in-range combat cannot refill it. Original disengagement,
+actor removal and match rewind clear state. Exhaustion restores ordinary
+approach even if no progress occurred. This is bounded delay, not permanent
+support enforcement, a new formation controller or a survival guarantee.
+
+Bounds: at most14 friends and14 enemies, unique IDs, valid current cells and
+at most50 structured body parts each. Unknown/malformed/oversized gate inputs
+bypass preparation and retain the original executor. At most14 prepared records,
+126 outcome points,49 disjoint pure-melee/healer pairs and3,969 range comparisons
+(81 per pair). It adds zero searches, terrain reads, route/cache queries,
+assignments or shared16-subset evaluations. Existing selectors run once per
+ordinary actor; their existing work limits stay unchanged. Disabled execution
+allocates no preparation map and evaluates no gate proof. Opening preflight
+accepts only a boolean gate value before route work; opening-off enables it only
+for strict `true`. Existing opening owners still win, with ordinary gating
+available after their release. Every deployed experimental switch stays off;
+`oneHealerEscortExperiment` remains true.
+
+Qualification: **482 checks across30 explicit generated suites passed**, including
+16 new gate cases and the earlier15 first-contact characterizations. Build
+regeneration/check, `npm run check` and changed-file syntax passed for build
+`b50f605e008bef6e14b4f76238400f8ef904992d58f61d9c8260bf5d8ece409a`.
+The shared executor/loop changes justify rerunning affected ownership, retreat,
+escort, closing and opening callers; unchanged pure joint enumeration/support
+qualification is reused, including its4,096 support outcomes. No `npm test` or
+historical fixture entry point ran. Import inspection covers106 source dependencies;
+selected flow imports use only pure diagnostic validators from replay tooling,
+not its retained readers or guarded CLI. The unchanged adapter-only suite has a
+stale exact-seven-config-export assertion and was excluded; the new gate cases
+and generated engagement flow cover the executor ownership interface.
+
+The actual loop transport changes configuration and Arena observations only; it does not replace
+the proposal, movement, healing or new support policy. Cases include an independent
+Cartesian oracle, maximum bounds, ownership and reservation equivalence, unchanged
+healer calls/tactics, shared-budget exhaustion and match reset. Declared adjacent
+healer arrival admits a later approach and adjacent attack with retained healing;
+positions are explicitly supplied, not inferred from return codes or opaque paths.
+No-progress release and an uncertifiable range-three hold remain adverse controls.
+
+The first new-test run passed11/14. Failures compared shifted diagnostic IDs,
+expected the eligible melee to stay unchanged beside healer closing, or compared
+function-object identity. Assertions now compare semantic decisions, preserve
+exact healer commands and allow only the intended melee gate. The next run
+passed13/14; the remaining function-identity comparison was corrected. Added
+contact-budget/removal and unknown-config controls yield16/16, then the final
+482/482 selection. No runtime predicate was weakened. An initial cyclic import
+walker was interrupted and its visited-key bug corrected before tests; that was
+a local checking harness failure, not worker execution. Failures, exact commands,
+before/after bindings, task-only patch and preservation are retained in
+`/Users/zoltanka/.local/share/pain-and-gain-evidence/combat-approach-support-20261027-610wqp7p/record.json`.
+
+No activation, match, retrieval, publication, worker or historical payload access
+is part of this task. The closed trial has no remaining starts; its contaminated
+disposable workspace and immutable candidates are preserved. Generated results
+establish no Arena CPU, engine effect, survival or strategic benefit.
+
 ## Future live-validation criterion
 
 After separate authorization, require a build-identified opening with an

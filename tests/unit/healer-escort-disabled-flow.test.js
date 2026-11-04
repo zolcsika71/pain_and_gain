@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import { oneHealerEscortExperiment, oneScoutFlagExperiment } from '../../src/config.js';
+import * as configuration from '../../src/config.js';
 
 // Preserve the disabled deployment baseline through an isolated module-boundary
 // configuration. The checked-in configuration remains independently asserted.
@@ -16,7 +17,9 @@ const arenaModules = new Map([
 registerHooks({
     resolve(specifier, context, nextResolve) {
         if (specifier === './config.js' && context.parentURL?.endsWith('/src/loop.js')) {
-            return { url: 'data:text/javascript,export const oneScoutFlagExperiment = false; export const oneHealerEscortExperiment = false; export const scoutHoldExperiment = false; export const squadPairExperiment = false;', shortCircuit: true };
+            const source = Object.entries(configuration).map(([name, value]) =>
+                `export const ${name} = ${JSON.stringify(name === 'oneHealerEscortExperiment' ? false : value)};`).join('\n');
+            return { url: `data:text/javascript,${encodeURIComponent(source)}`, shortCircuit: true };
         }
         const source = arenaModules.get(specifier);
         if (source) return { url: `data:text/javascript,${encodeURIComponent(source)}`, shortCircuit: true };

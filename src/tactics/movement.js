@@ -7,6 +7,7 @@ const rangedHealRange = 3;
 // Give local support at most the nominal range-five to range-three gap.
 // This bounds deliberate pauses, not pathfinding or engine movement success.
 const maxSupportWaitTicks = healerSupportRange - rangedHealRange;
+export { maxSupportWaitTicks };
 // Recorded support separation was seven: four nominal steps back into heal
 // range, with one spare observation. Never extend this for a blocked route.
 const maxRejoinTicks = 5;
@@ -98,7 +99,7 @@ function rejoinPlan(creep, enemies, friends, flag, engagement) {
         reason: 'melee-rejoin-support', targetKind: 'creep' };
 }
 
-export function localRetreatStep(creep, enemies, spacing, accepts) {
+export function localRetreatStep(creep, enemies, spacing, accepts, inspect = null) {
     if (!spacing || typeof spacing.terrainAt !== 'function' || !Array.isArray(spacing.creeps) ||
         spacing.creeps.length > 28 || enemies.length > 14 ||
         !creep.my || creep.hits <= 0 || creep.fatigue !== 0 || !hasFunctioningPart(creep, 'move') ||
@@ -108,13 +109,22 @@ export function localRetreatStep(creep, enemies, spacing, accepts) {
     const distance = (p, e) => Math.max(Math.abs(p.x - e.x), Math.abs(p.y - e.y));
     // Eight local observations, no path searches or extrapolated enemy orders.
     for (let y = creep.y - 1; y <= creep.y + 1; y++) for (let x = creep.x - 1; x <= creep.x + 1; x++) {
-        if (x === creep.x && y === creep.y || x < 0 || y < 0 || x >= 100 || y >= 100) continue;
+        if (x === creep.x && y === creep.y) continue;
+        if (x < 0 || y < 0 || x >= 100 || y >= 100) {
+            inspect?.({ x, y }, 1);
+            continue;
+        }
         const p = { x, y };
         // Plain only (Arena TERRAIN_PLAIN=0): avoid adding swamp fatigue.
-        if (spacing.terrainAt(p) !== 0 || spacing.reserved?.has(`${x},${y}`) ||
-            spacing.creeps.some(c => c.id !== creep.id && c.exists !== false && c.hits > 0 && c.x === x && c.y === y) ||
-            melee.some(e => distance(p, e) <= 1) ||
-            ranged.some(e => distance(p, e) <= 3 && creep.getRangeTo(e) > 3) || !accepts(p)) continue;
+        // Optional first-gate trace: 1 bounds, 2 terrain, 3 reservation,
+        // 4 occupancy, 5 melee, 6 new ranged exposure, 9 caller predicate.
+        // Reaching that predicate is not an accepted command.
+        const gate = spacing.terrainAt(p) !== 0 ? 2 : spacing.reserved?.has(`${x},${y}`) ? 3 :
+            spacing.creeps.some(c => c.id !== creep.id && c.exists !== false && c.hits > 0 && c.x === x && c.y === y) ? 4 :
+            melee.some(e => distance(p, e) <= 1) ? 5 :
+            ranged.some(e => distance(p, e) <= 3 && creep.getRangeTo(e) > 3) ? 6 : 9;
+        inspect?.(p, gate);
+        if (gate !== 9 || !accepts(p)) continue;
         return p;
     }
     return null;
@@ -129,15 +139,22 @@ function rangedRetreat(creep, target, enemies, spacing, friends) {
         friend.exists !== false && friend.hits > 0 && distance(creep, friend) <= rangedHealRange &&
         Array.isArray(friend.body) && friend.body.length <= 50 && friend.body.every(part => part && typeof part === 'object') &&
         hasFunctioningPart(friend, 'heal')) : [];
-    let escape = null;
-    const preferred = localRetreatStep(creep, enemies, spacing, p => {
+    const ranged = enemies.filter(enemy => hasFunctioningPart(enemy, 'ranged_attack'));
+    let escape = null, preferred = null;
+    localRetreatStep(creep, enemies, spacing, p => {
         if (distance(p, target) > 3) return false;
         // Preserve the original first legal escape as an emergency fallback.
         // Look for retained healing only within this SAME eight-cell scan.
         escape ??= p;
-        return support.every(friend => distance(p, friend) <= (distance(creep, friend) <= 1 ? 1 : rangedHealRange)) &&
-            enemies.every(enemy => !hasFunctioningPart(enemy, 'ranged_attack') ||
-                distance(p, enemy) > 3 || distance(escape, enemy) <= 3);
+        if (!support.every(friend => distance(p, friend) <= (distance(creep, friend) <= 1 ? 1 : rangedHealRange))) return false;
+        const prior = preferred ?? escape;
+        // Never trade one escaped shooter for another. Replace a supported
+        // escape only when its ranged-exposure set strictly shrinks; ties keep
+        // the original stable order. No predicted damage or enemy movement.
+        if (ranged.some(enemy => distance(p, enemy) <= 3 && distance(prior, enemy) > 3)) return false;
+        if (!preferred || ranged.some(enemy => distance(prior, enemy) <= 3 && distance(p, enemy) > 3)) preferred = p;
+        // With no remaining ranged exposure, later cells cannot improve it.
+        return preferred === p && ranged.every(enemy => distance(p, enemy) > 3);
     });
     return preferred ?? escape;
 }
@@ -264,6 +281,17 @@ export function selectMovementPlan(creep, enemies, flag, previous = null, friend
             : approach ? 'combat-approach' : 'combat-in-range',
         targetKind: approach && !waitForSupport ? 'creep' : null,
     };
+}
+
+// Shares the existing engagement budget; no second allowance or timer.
+export function budgetedApproachSupportHold(creep, baseline) {
+    const spent = baseline.engagement?.supportWaitTicks ?? 0;
+    if (baseline.reason !== 'combat-approach' || !baseline.engagement ||
+        baseline.engagement.rejoin || !isPureMelee(creep) || creep.fatigue !== 0 ||
+        !Number.isInteger(spent) || spent < 0 || spent >= maxSupportWaitTicks) return baseline;
+    return { ...baseline, target: null, outcome: 'hold', targetKind: null,
+        reason: 'await-committed-healer',
+        engagement: { ...baseline.engagement, supportWaitTicks: spent + 1 } };
 }
 
 export function selectMovementDecision(creep, enemies, flag, previous = null, friends = []) {

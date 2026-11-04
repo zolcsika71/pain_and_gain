@@ -1,6 +1,11 @@
 import { selectHealingDecision } from '../tactics/healing.js';
-import { createSpilloverContext, selectSpilloverDecision } from '../tactics/combat.js';
+import { createHealingCoordination } from '../tactics/healing-coordination.js';
+import { createSpilloverContext, selectSpilloverDecision, planRangedFocus, applyRangedFocus } from '../tactics/combat.js';
 import { selectMovementPlan, localRetreatStep } from '../tactics/movement.js';
+import { canPrepareCombatApproachSupport, gateCombatApproaches } from '../tactics/combat-approach-support.js';
+import { prepareFirstContactApproaches } from '../tactics/first-contact-approach.js';
+import { prepareRallyHealerSupport } from '../tactics/rally-healer-support.js';
+import { prepareRangedScreen } from '../tactics/ranged-screen.js';
 import { improveHealerHold } from '../tactics/healer-closing.js';
 import { secondaryStepSupport, selectSecondaryTravelSteps } from '../strategy/supported-contest.js';
 import { proposeOpeningJoint, proposeHoldAwareJoint, jointProposalStatus } from '../strategy/opening-joint-proposals.js';
@@ -93,13 +98,76 @@ export function prepareSecondaryMovement(secondary, friends, enemies, flag, enga
 export function moveCreeps(myCreeps, enemies, flag, engagements = new Map(), fallbackById = new Map(),
     escort = null, reportEscort = null, reporter = null, scoutHoldEnabled = false, pairPlan = null, spacingContext = null,
     ordinaryFallbackById = null, objectiveMoves = null, objectiveKind = 'contest', healerClosing = null,
-    engagementMoves = null, openingCentreIds = null) {
+    engagementMoves = null, openingCentreIds = null, concentrationHoldIds = null, combatApproachSupport = false, twoWingMoves = null,
+    firstContactApproach = false, rallyHealerSupport = false, rangedScreen = false) {
     const spacing = spacingContext ? { ...spacingContext, reserved: new Set() } : null;
     const ownedIds = new Set(myCreeps.map(creep => creep.id));
     for (const id of engagements.keys()) if (!ownedIds.has(id)) engagements.delete(id);
     // Vacating leader is executed before its follower regardless of observation order.
     const leader = pairPlan?.moves.size ? myCreeps.find(creep => creep.id === pairPlan.context.leaderId) : null;
     const ordered = leader ? [leader, ...myCreeps.filter(creep => creep !== leader)] : myCreeps;
+    const selectPlan = (creep, planningSpacing) => {
+        const fallback = fallbackById.has(creep.id) ? fallbackById.get(creep.id) : flag;
+        let plan = selectMovementPlan(creep, enemies, fallback, engagements.get(creep.id), myCreeps,
+            scoutHoldEnabled && !fallbackById.has(creep.id), planningSpacing);
+        // Do not pass the travel objective as the centre/rejoin safety anchor.
+        // Only ordinary fallback is substitutable; recovery/escort/combat wins.
+        if (plan.reason === 'flag-fallback' && ordinaryFallbackById?.has(creep.id)) {
+            plan = { ...plan, target: ordinaryFallbackById.get(creep.id) };
+        }
+        const objectiveOwned = objectiveMoves?.has(creep.id);
+        const engagementOwned = !objectiveOwned && engagementMoves?.has(creep.id);
+        if (objectiveOwned) {
+            const target = objectiveMoves.get(creep.id);
+            plan = { ...plan, target, outcome: target ? 'selected' : 'hold', targetKind: 'position',
+                reason: concentrationHoldIds?.has(creep.id) ? 'opening-concentration-hold' : openingCentreIds?.has(creep.id)
+                    ? `opening-centre-${target ? 'step' : 'hold'}`
+                    : `${objectiveKind}-route-${target ? 'step' : 'hold'}` };
+        }
+        if (engagementOwned) {
+            const target = engagementMoves.get(creep.id);
+            plan = { ...plan, target, outcome: target ? 'selected' : 'hold', targetKind: 'position',
+                reason: `support-locked-${target ? 'step' : 'hold'}` };
+        }
+        const wingOwned = !objectiveOwned && !engagementOwned && twoWingMoves?.has(creep.id);
+        if (wingOwned) {
+            const target = twoWingMoves.get(creep.id);
+            plan = { ...plan, target, outcome: target ? 'selected' : 'hold', targetKind: 'position',
+                reason: `two-wing-${target ? 'step' : 'hold'}` };
+        }
+        // Closing owns only an ordinary hold. Existing owners and pressure
+        // retreat keep priority; disabled calls never evaluate this policy.
+        if (healerClosing && !objectiveOwned && !engagementOwned && !wingOwned && typeof creep.move === 'function') {
+            plan = improveHealerHold({ creep, friends: myCreeps, enemies, spacing: planningSpacing,
+                baseline: plan, owner: 'ordinary', healModifier: healerClosing.healModifier }, localRetreatStep);
+        }
+        return { plan, objectiveOwned, engagementOwned,
+            method: plan.target ? objectiveOwned || engagementOwned || wingOwned || plan.reason === 'healer-useful-close'
+                ? 'move' : 'moveTo' : null };
+    };
+    let prepared = null;
+    if ((combatApproachSupport === true || firstContactApproach === true || rallyHealerSupport === true || rangedScreen === true) && canPrepareCombatApproachSupport(myCreeps, enemies)) {
+        prepared = new Map();
+        const planningSpacing = spacing ? { ...spacing, reserved: new Set(spacing.reserved) } : null;
+        // Same selectors, order and retreat reservations as execution. No API
+        // calls or engagement writes here; reuse these exact decisions below.
+        for (const creep of ordered) {
+            if (escort?.healerId === creep.id || pairPlan?.moves.get(creep.id)) continue;
+            const record = selectPlan(creep, planningSpacing);
+            prepared.set(creep.id, record);
+            if (record.plan.target && ['ranged-melee-retreat', 'healer-pressure-retreat'].includes(record.plan.reason))
+                planningSpacing.reserved.add(`${record.plan.target.x},${record.plan.target.y}`);
+        }
+        const excluded = new Set([escort?.healerId, escort?.allyId,
+            pairPlan?.context?.leaderId, pairPlan?.context?.followerId]);
+        if (rallyHealerSupport === true)
+            prepared = prepareRallyHealerSupport(myCreeps, enemies, prepared, planningSpacing, flag, excluded).plans;
+        if (combatApproachSupport === true) prepared = gateCombatApproaches(myCreeps, prepared, excluded).plans;
+        if (firstContactApproach === true)
+            prepared = prepareFirstContactApproaches(myCreeps, enemies, prepared, planningSpacing, excluded).plans;
+        if (rangedScreen === true)
+            prepared = prepareRangedScreen(myCreeps, enemies, prepared, planningSpacing, excluded).plans;
+    }
     let leaderAccepted = false;
     for (const creep of ordered) {
         const pair = pairPlan?.context && ([pairPlan.context.leaderId, pairPlan.context.followerId].includes(creep.id) ||
@@ -144,39 +212,11 @@ export function moveCreeps(myCreeps, enemies, flag, engagements = new Map(), fal
             }
             continue;
         }
-        const fallback = fallbackById.has(creep.id) ? fallbackById.get(creep.id) : flag;
-        let plan = selectMovementPlan(creep, enemies, fallback, engagements.get(creep.id), myCreeps,
-            scoutHoldEnabled && !fallbackById.has(creep.id), spacing);
-        // Do not pass the travel objective as the centre/rejoin safety anchor.
-        // Only ordinary fallback is substitutable; recovery/escort/combat wins.
-        if (plan.reason === 'flag-fallback' && ordinaryFallbackById?.has(creep.id)) {
-            plan = { ...plan, target: ordinaryFallbackById.get(creep.id) };
-        }
-        const objectiveOwned = objectiveMoves?.has(creep.id);
-        const engagementOwned = !objectiveOwned && engagementMoves?.has(creep.id);
-        if (objectiveOwned) {
-            const target = objectiveMoves.get(creep.id);
-            plan = { ...plan, target, outcome: target ? 'selected' : 'hold', targetKind: 'position',
-                reason: openingCentreIds?.has(creep.id)
-                    ? `opening-centre-${target ? 'step' : 'hold'}`
-                    : `${objectiveKind}-route-${target ? 'step' : 'hold'}` };
-        }
-        if (engagementOwned) {
-            const target = engagementMoves.get(creep.id);
-            plan = { ...plan, target, outcome: target ? 'selected' : 'hold', targetKind: 'position',
-                reason: `support-locked-${target ? 'step' : 'hold'}` };
-        }
-        // Closing owns only an ordinary hold. Existing owners and pressure
-        // retreat keep priority; disabled calls never evaluate this policy.
-        if (healerClosing && !objectiveOwned && !engagementOwned && typeof creep.move === 'function') {
-            plan = improveHealerHold({ creep, friends: myCreeps, enemies, spacing,
-                baseline: plan, owner: 'ordinary', healModifier: healerClosing.healModifier }, localRetreatStep);
-        }
+        const { plan, method } = prepared?.get(creep.id) ?? selectPlan(creep, spacing);
         if (plan.engagement) engagements.set(creep.id, plan.engagement);
         else engagements.delete(creep.id);
         const action = plan.target
-            ? { method: objectiveOwned || engagementOwned || plan.reason === 'healer-useful-close' ? 'move' : 'moveTo',
-                target: plan.target, targetKind: plan.targetKind } : null;
+            ? { method, target: plan.target, targetKind: plan.targetKind } : null;
         const decision = reportDecision(reporter, { phase: 'movement', channel: 'movement',
             actorId: creep.id, outcome: plan.outcome, reason: plan.reason,
             actions: action ? [action] : [], ...pair });
@@ -190,22 +230,28 @@ export function moveCreeps(myCreeps, enemies, flag, engagements = new Map(), fal
     }
 }
 
-export function executeTactics(myCreeps, enemies, damagedFriends, reporter = null, observation = null) {
+export function executeTactics(myCreeps, enemies, damagedFriends, reporter = null, observation = null, rangedFocus = false, healingRedistribution = false) {
     // Scoped to this invocation/tick. Logging never supplies policy accounting.
     const context = observation ? createSpilloverContext(observation, myCreeps, enemies) : null;
+    const focus = rangedFocus === true ? planRangedFocus(observation, myCreeps, enemies, damagedFriends) : null;
+    const coordination = healingRedistribution === true ? createHealingCoordination(observation, myCreeps, enemies, damagedFriends) : null;
     const earlierIntents = [];
     let sequence = 0;
     for (const creep of myCreeps) {
-        const healingPlan = selectHealingDecision(creep, damagedFriends);
+        const healingPlan = coordination ? coordination.select(creep) : selectHealingDecision(creep, damagedFriends);
         const healing = healingPlan.action;
         const healingAction = healing ? { ...healing, targetKind: 'creep' } : null;
         const healingDecision = reportDecision(reporter, { phase: 'tactics', channel: 'healing',
             actorId: creep.id, outcome: healingPlan.outcome, reason: healingPlan.reason,
             actions: healingAction ? [healingAction] : [] });
-        if (healingAction) issueAction(creep, healingAction, healingDecision, 0, reporter);
+        if (healingAction) {
+            const result = issueAction(creep, healingAction, healingDecision, 0, reporter);
+            coordination?.record(creep.id, healingAction.method, healingAction.target.id, result);
+        }
 
-        const combatPlan = selectSpilloverDecision(creep, enemies, healing, context
+        const baseline = selectSpilloverDecision(creep, enemies, healing, context
             ? { ...context, sequence, earlierIntents } : null);
+        const combatPlan = focus ? applyRangedFocus(baseline, creep, enemies, focus) : baseline;
         const combatActions = combatPlan.actions.map(action => ({ ...action, targetKind: 'creep' }));
         const combatDecision = reportDecision(reporter, { phase: 'tactics', channel: 'combat',
             actorId: creep.id, outcome: combatPlan.outcome, reason: combatPlan.reason,

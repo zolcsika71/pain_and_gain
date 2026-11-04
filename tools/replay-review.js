@@ -73,6 +73,10 @@ function selection(request) {
     need(limits && Number.isSafeInteger(limits.chunks)&&limits.chunks>0&&limits.chunks<=reviewLimits.chunks &&
         Number.isSafeInteger(limits.firstTick)&&limits.firstTick>=1 && Number.isSafeInteger(limits.lastTick)&&
         limits.lastTick>=limits.firstTick&&limits.lastTick-limits.firstTick<reviewLimits.ticks, 'invalid-limits');
+    need(limits.artifactBytes===undefined||Number.isSafeInteger(limits.artifactBytes)&&
+        limits.artifactBytes>0&&limits.artifactBytes<=reviewLimits.artifactBytes,'invalid-artifact-limit');
+    need(limits.outputBytes===undefined||Number.isSafeInteger(limits.outputBytes)&&
+        limits.outputBytes>=5*MiB&&limits.outputBytes<=160*MiB,'invalid-output-budget');
     need(Array.isArray(metadataKeys)&&metadataKeys.length<=reviewLimits.metadata &&
         Array.isArray(logs)&&logs.length<=3*reviewLimits.chunks, 'selection-limit');
     need(replayId!==null||metadataKeys.length>0,'identity-input-required');
@@ -82,6 +86,8 @@ function selection(request) {
         need(m&&hex(d.sha256)&&typeof d.file==='string'&&/^[A-Za-z0-9_.-]{1,160}$/.test(d.file)&&
             !['.','..'].includes(d.file), 'invalid-descriptor');
         need(metadataKeys.includes(d)?m[2]===undefined:m[2]!==undefined, 'wrong-key-kind');}
+    for(const d of descriptors)need(d.maxBytes===undefined||Number.isSafeInteger(d.maxBytes)&&
+        d.maxBytes>0&&d.maxBytes<=reviewLimits.rawBytes,'invalid-response-limit');
     need(['retained-cache-v5','retained-responses'].includes(source?.scope)&&typeof source.root==='string'&&
         typeof source.provenance==='string'&&source.provenance.length>0&&source.provenance.length<=1024, 'source-authority-required');
     for(const d of descriptors){const form=representation(d,source);
@@ -104,8 +110,32 @@ function selection(request) {
         need(start<=latest&&latest<=end, 'inconsistent-trial-window');
         window={start,end,startUTC:new Date(start).toISOString(),endUTC:new Date(end).toISOString()};
     }
-    return {checkpoint,expectedBuild,replayId,metadataKeys,logs,limits,source,window};
+    const selected={checkpoint,expectedBuild,replayId,metadataKeys,logs,limits,source,window};
+    if(limits.outputBytes!==undefined)need(storageBound(selected).peakBytes<=limits.outputBytes,'output-budget');
+    return selected;
 }
+
+function storageBound({replayId,metadataKeys,logs,limits}) {
+    // Before identification, reserve the largest possible selected log set.
+    // Metadata and other candidate descriptors are never treated as extra logs.
+    const selected=logs.filter(d=>replayId===null||d.key.match(keyPattern)[1]===replayId)
+        .map(d=>d.maxBytes??reviewLimits.rawBytes).sort((a,b)=>b-a).slice(0,limits.chunks);
+    const responses=metadataKeys.length+selected.length;
+    const rawBytes=Math.min(reviewLimits.rawTotalBytes,
+        metadataKeys.reduce((n,d)=>n+(d.maxBytes??reviewLimits.rawBytes),0)+selected.reduce((n,b)=>n+b,0));
+    const artifactBytes=limits.artifactBytes??reviewLimits.artifactBytes;
+    const extractionBytes=(selected.length+1)*artifactBytes; // Every partial AND final.
+    // Request1MiB, report2MiB, bounded receipts and one failure note16KiB.
+    const controlBytes=3*MiB+(responses+1)*16384;
+    const retainedBytes=rawBytes+extractionBytes+controlBytes;
+    return {rawBytes,extractionBytes,controlBytes,retainedBytes,
+        peakBytes:retainedBytes+2*MiB,partialArtifacts:selected.length,artifactBytes};
+}
+
+// Conservative successful-extraction reservation, including atomic report
+// replacement. No source reads/writes, allocation guarantee or authority grant.
+// Existing unrelated files and accumulated failure notes are not in this bound.
+export function estimateReviewStorage(request) { return storageBound(selection(request)); }
 
 function metadata(parsed) {
     need(parsed.kind==='score-source'&&parsed.sourceKind==='game-metadata', 'metadata-format');
@@ -224,12 +254,14 @@ export async function runReplayReview(request, {output,withSource,signal,fault=a
                 // Reader is called only for this exact descriptor, under caller authority.
                 const got=await withSource(d);check();
                 need(Buffer.isBuffer(got?.bytes)&&got.bytes.length<=reviewLimits.rawBytes,'read-limit');
+                need(got.bytes.length<=(d.maxBytes??reviewLimits.rawBytes),'response-size-limit');
                 need(got.provenance===source.provenance,'source-provenance-mismatch');
                 bytes=Buffer.from(got.bytes);need(sha256(bytes)===d.sha256,'source-hash-mismatch');
                 need(report.reads.rawBytes+bytes.length<=reviewLimits.rawTotalBytes,'aggregate-read-limit');
                 publish(file(rawFile),bytes);report.reads[kind==='metadata'?'metadata':'logs']++;
                 await fault('after-response',d);
             }
+            need(bytes.length<=(d.maxBytes??reviewLimits.rawBytes),'response-size-limit');
             need(sha256(bytes)===d.sha256,'stale-response');
             report.reads.rawBytes+=bytes.length;need(report.reads.rawBytes<=reviewLimits.rawTotalBytes,'aggregate-read-limit');
             const expected=inputReceipt(d,source,bytes);
@@ -273,7 +305,7 @@ export async function runReplayReview(request, {output,withSource,signal,fault=a
             report.buildVerification.status=p.buildId===expectedBuild?'matching':'mismatch-or-unknown';persist();
             need(p.buildId===expectedBuild,'emitted-build-mismatch');parsed.push(p);
             const partial=extract(parsed,limits),partialBytes=json(partial),artifact=`partial-${parsed.length}.json`;
-            need(partialBytes.length<=reviewLimits.artifactBytes,'extraction-limit');
+            need(partialBytes.length<=(limits.artifactBytes??reviewLimits.artifactBytes),'extraction-limit');
             if(fs.existsSync(file(artifact)))need(readReviewFile(file(artifact),reviewLimits.artifactBytes).equals(partialBytes),'stale-extraction');
             else publish(file(artifact),partialBytes);
             const saved={artifact,sha256:sha256(partialBytes)};report.partialArtifacts.push(saved);
@@ -281,7 +313,7 @@ export async function runReplayReview(request, {output,withSource,signal,fault=a
             persist();await fault('after-extraction',d);
         }
         const observations=extract(parsed,limits),bytes=json(observations);
-        need(bytes.length<=reviewLimits.artifactBytes,'extraction-limit');
+        need(bytes.length<=(limits.artifactBytes??reviewLimits.artifactBytes),'extraction-limit');
         if(fs.existsSync(file('observations.json')))need(readReviewFile(file('observations.json'),reviewLimits.artifactBytes).equals(bytes),'stale-extraction');
         else publish(file('observations.json'),bytes);
         report.extraction={status:'complete',artifact:'observations.json',sha256:sha256(bytes),

@@ -151,3 +151,123 @@ test('support choice is invariant to IDs/order, observations are immutable and r
         w.e.x=8;assert.equal(plan(w).reason,'combat-in-range'); // Rejected pre-contact policy is not installed.
     }
 });
+
+function rangedPressureWorld() {
+    const w = adjacent();
+    const shooter = add(w, unit('north-shooter', 10, 7, ['ranged_attack', 'move'], {my: false}));
+    return {w, shooter};
+}
+
+test('adjacent retreat drops avoidable ranged exposure while preserving healing and current attacks', t => {
+    const {w, shooter} = rangedPressureWorld();
+    const original = {x: 11, y: 9}, better = {x: 11, y: 11};
+    assert.equal(range(w.r, shooter), 3);
+    for (const p of [original, better]) {
+        assert(range(p, w.e) > 1 && range(p, w.e) <= 3);
+        assert(range(p, w.h) <= 3);
+        assert.equal(w.spacing.terrainAt(p), 0);
+        assert(!w.spacing.creeps.some(c => c.x === p.x && c.y === p.y));
+    }
+    assert.equal(range(original, shooter), 2);
+    assert.equal(range(better, shooter), 4);
+    assert.deepEqual(plan(w).target, better);
+    const current = tick(w);
+    assert.deepEqual(current.requested, {method: 'moveTo', id: null, ...better});
+    assert.equal(current.ranged.length, 1);
+    assert.equal(current.healing[0].method, 'rangedHeal');
+    assert.deepEqual([w.r.x, w.r.y], [10, 10]);
+    Object.assign(w.r, better); // Supplied next observation, not an engine result.
+    const next = tick(w);
+    assert.equal(next.reason, 'combat-in-range');
+    assert.equal(next.ranged.length, 1);
+    assert.equal(next.healing[0].method, 'heal');
+    t.diagnostic(JSON.stringify({generated: true, original, better,
+        rangedSourcesBefore: 1, originalExposure: 1, betterExposure: 0,
+        movementAndDamageResolved: false}));
+});
+
+test('an unsupported ranged actor can also choose an escape outside existing ranged fire', () => {
+    const {w} = rangedPressureWorld();
+    w.friends = [w.r];
+    w.spacing.creeps = w.spacing.creeps.filter(c => c !== w.h);
+    assert.deepEqual(plan(w).target, {x: 11, y: 11});
+});
+
+test('fewer ranged sources cannot justify regaining a different escaped source', () => {
+    const {w, shooter} = rangedPressureWorld();
+    const north2 = add(w, unit('north-2', 11, 7, ['ranged_attack'], {my: false}));
+    const south = add(w, unit('south', 10, 13, ['ranged_attack'], {my: false}));
+    const first = {x: 11, y: 9}, tempting = {x: 11, y: 11};
+    const threats = [shooter, north2, south];
+    assert.equal(threats.filter(e => range(first, e) <= 3).length, 2);
+    assert.equal(threats.filter(e => range(tempting, e) <= 3).length, 1);
+    assert(range(first, south) > 3 && range(tempting, south) <= 3);
+    assert.deepEqual(plan(w).target, first);
+});
+
+test('escaping ranged fire cannot demote currently available healing', () => {
+    const {w} = rangedPressureWorld();
+    Object.assign(w.h, {x: 9, y: 7});
+    assert.equal(band(w.r, w.h), 3);
+    assert.equal(band({x: 11, y: 9}, w.h), 3);
+    assert.equal(band({x: 11, y: 11}, w.h), null);
+    assert.deepEqual(plan(w).target, {x: 11, y: 9});
+});
+
+for (const blocked of ['wall', 'swamp', 'unknown', 'reserved', 'occupied']) {
+    test(`reduced-exposure preference still rejects a ${blocked} destination`, () => {
+        const {w} = rangedPressureWorld();
+        let reads = 0;
+        w.spacing.terrainAt = p => {
+            reads++;
+            if (p.x === 11 && p.y === 9) return 0;
+            if (p.x === 11 && p.y === 11) return {wall: 1, swamp: 2, unknown: undefined}[blocked] ??
+                (['reserved', 'occupied'].includes(blocked) ? 0 : undefined);
+            return 1;
+        };
+        if (blocked === 'reserved') w.spacing.reserved.add('11,11');
+        if (blocked === 'occupied') add(w, unit('block', 11, 11, ['move']));
+        assert.deepEqual(plan(w).target, {x: 11, y: 9});
+        assert(reads <= 8);
+    });
+}
+
+test('ranged-pressure improvement survives rotations, reflections, IDs and roster order without mutation', () => {
+    for (const swapped of [false, true]) for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
+        const {w, shooter} = rangedPressureWorld();
+        for (const c of w.spacing.creeps) {
+            const dx = c.x - 10, dy = c.y - 10;
+            c.x = 10 + sx * (swapped ? dy : dx);
+            c.y = 10 + sy * (swapped ? dx : dy);
+            c.id = `renamed-${c.id}`;
+        }
+        w.friends.reverse(); w.enemies.reverse(); w.spacing.creeps.reverse();
+        let reads = 0;
+        w.spacing.terrainAt = () => { reads++; return 0; };
+        const before = JSON.stringify(w), chosen = plan(w).target;
+        assert.equal(JSON.stringify(w), before);
+        assert(range(chosen, w.e) > 1 && range(chosen, w.e) <= 3);
+        assert(range(chosen, shooter) > 3);
+        assert(range(chosen, w.h) <= 3);
+        assert(reads <= 8);
+        assert.deepEqual(plan(w).target, chosen);
+    }
+});
+
+test('original emergency escape remains when every legal exit loses current healer access', () => {
+    const {w} = rangedPressureWorld();
+    Object.assign(w.h, {x: 7, y: 10});
+    assert.equal(band(w.r, w.h), 3);
+    for (const y of [9, 10, 11]) assert.equal(band({x: 11, y}, w.h), null);
+    assert.deepEqual(plan(w).target, {x: 11, y: 9});
+});
+
+test('destroyed ranged weapons do not rank exits and pre-contact actors still hold', () => {
+    const {w, shooter} = rangedPressureWorld();
+    shooter.body[0].hits = 0;
+    assert.deepEqual(plan(w).target, {x: 11, y: 9});
+    shooter.body[0].hits = 100;
+    w.e.x = 8;
+    assert.equal(plan(w).reason, 'combat-in-range');
+    assert.equal(plan(w).target, null);
+});

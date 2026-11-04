@@ -1,5 +1,5 @@
 // Generated-only Arena transport. Fixed API response tables; no pathfinder,
-// replay reader, source rewriting or collision arbitration.
+// replay reader, policy substitution or collision arbitration.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {registerHooks} from 'node:module';
@@ -9,8 +9,10 @@ import {TestCostMatrix} from './arena-cost-matrix.js';
 const configuration=fs.readFileSync(new URL('../../src/config.js',import.meta.url),'utf8');
 const adoptionUrl=new URL('../../src/strategy/opening-route-adoption.js',import.meta.url).href;
 const centreUrl=new URL('../../src/strategy/opening-centre-support.js',import.meta.url).href;
+const concentrationUrl=new URL('../../src/strategy/opening-army-concentration.js',import.meta.url).href;
 const probeUrl=new URL('../../src/debug/opening-route-probe.js',import.meta.url).href;
 const openingUrl=new URL('../../src/strategy/opening-deployment.js',import.meta.url).href;
+const wingsUrl=new URL('../../src/strategy/two-wing.js',import.meta.url).href;
 const configs=new Map();let instance=0;
 const modules=new Map([
     ['game/utils','export const getObjectsByPrototype=p=>globalThis.__adoption.objects.get(p); export const getObjects=()=>globalThis.__adoption.spacing.creeps; export const getTicks=()=>globalThis.__adoption.tick; export const getTerrainAt=(...p)=>globalThis.__adoption.spacing.terrainAt(...p); export const getCpuTime=()=>1234;'],
@@ -27,6 +29,10 @@ registerHooks({resolve(s,c,next){
         `import {captureOpeningRouteAdoption as capture} from ${JSON.stringify(adoptionUrl)}; export function captureOpeningRouteAdoption(a){const w=globalThis.__adoption;w.comparisonEvaluations++;const r=capture(a);w.captured=a;w.capturedState=JSON.stringify(a.mission.state);w.capturedMoves=JSON.stringify([...a.moves]);const finish=r.finish;r.finish=(p)=>w.comparison=finish(p);return r;}`;
     if(s==='./strategy/opening-centre-support.js'&&c.parentURL?.includes('/src/loop.js'))code=
         `import {planCentreSupport as plan} from ${JSON.stringify(centreUrl)}; export function planCentreSupport(a){const w=globalThis.__adoption;w.centreEvaluations++;return w.centrePlan=plan(a);}`;
+    if(s==='./strategy/opening-army-concentration.js'&&c.parentURL?.includes('/src/loop.js'))code=
+        `import {concentrateOpeningArmy as plan} from ${JSON.stringify(concentrationUrl)}; export function concentrateOpeningArmy(a){const w=globalThis.__adoption;w.concentrationEvaluations++;w.concentrationInput=a;return w.concentrationPlan=plan(a);}`;
+    if(s==='./strategy/two-wing.js'&&c.parentURL?.includes('/src/loop.js'))code=
+        `import {planTwoWings as plan} from ${JSON.stringify(wingsUrl)}; export function planTwoWings(...a){const r=plan(...a);globalThis.__adoption.wingPlan=r;return r;}`;
     if(s==='./strategy/opening-deployment.js'&&c.parentURL?.includes('/src/loop.js'))code=
         `export {openingDeploymentDiagnostic} from ${JSON.stringify(openingUrl)}; import {planOpeningDeployment as plan} from ${JSON.stringify(openingUrl)}; export function planOpeningDeployment(...a){return globalThis.__adoption.livePlan=plan(...a);}`;
     if(s==='./debug/opening-route-probe.js'&&c.parentURL?.includes('/src/loop.js'))code=
@@ -40,7 +46,7 @@ export const serialize=v=>JSON.stringify(v,(_,x)=>x instanceof Map?[...x]:x inst
 export const moveCalls=w=>w.calls.filter(c=>c.method==='move');
 export const tacticalCalls=w=>w.calls.filter(c=>!['move','moveTo'].includes(c.method));
 
-export async function adoptionFlow(t,{adoption=true,probe=true,opening=true,joint=false,hold=false,mode='improve',rename=false,configure=null}={}){
+export async function adoptionFlow(t,{adoption=true,probe=true,opening=true,joint=false,hold=false,trace=false,coordinate=false,rotate=false,concentrate=false,approachSupport=false,twoWings=false,wingMode='pincer',configurationOverrides={},mode='improve',rename=false,configure=null}={}){
     const w=openingWorld();
     for(const [id,y]of [['medic',20],['bow1',19],['bow2',21],['guardR2',22]])Object.assign(w.actor(id),{x:25,y});
     configure?.(w);
@@ -50,6 +56,7 @@ export async function adoptionFlow(t,{adoption=true,probe=true,opening=true,join
     w.objects=new Map([[Creep,w.spacing.creeps],[ScoreFlag,w.flags]]);
     w.logs=[];w.requests=[];w.matrices=0;w.Matrix=TestCostMatrix;w.centreEvaluations=0;w.comparisonEvaluations=0;
     w.mode=mode;
+    w.concentrationEvaluations=0;
     const end=(y)=>[...row(26,44,y),...Array.from({length:Math.abs(y-20)},(_,i)=>({x:44,y:y+Math.sign(20-y)*(i+1)}))];
     const declared={medic:[point(w.actor('medic')),...end(19)],bow1:[point(w.actor('bow1')),...end(20)],
         bow2:[point(w.actor('bow2')),...end(20)],guardR2:[point(w.actor('guardR2')),...end(21)]};
@@ -89,11 +96,13 @@ export async function adoptionFlow(t,{adoption=true,probe=true,opening=true,join
         }
         return request.result;
     };
+    assert(Object.keys(configurationOverrides).every(name=>/^[A-Za-z]+Experiment$/.test(name)&&name!=='oneHealerEscortExperiment'&&configuration.includes(`const ${name} = false`)));
     let config=configuration;
-    for(const [name,value]of Object.entries({openingDeploymentExperiment:opening,openingRouteProbeExperiment:probe,openingRouteAdoptionExperiment:adoption,openingJointProposalsExperiment:joint,openingHoldJointProposalsExperiment:hold})){
+    for(const [name,value]of Object.entries({openingDeploymentExperiment:opening,openingRouteProbeExperiment:probe,openingRouteAdoptionExperiment:adoption,openingJointProposalsExperiment:joint,openingHoldJointProposalsExperiment:hold,openingCentreTraceExperiment:trace,openingCentreCoordinationExperiment:coordinate,openingCentreRotationExperiment:rotate,openingArmyConcentrationExperiment:concentrate,combatApproachSupportExperiment:approachSupport,twoWingExperiment:twoWings,...configurationOverrides})){
         if(!config.includes(`const ${name} =`))config+=`\nexport const ${name} = ${JSON.stringify(value)??'undefined'};\n`;
         else config=config.replace(`${name} = false`,`${name} = ${JSON.stringify(value)??'undefined'}`);
     }
+    config=config.replace("twoWingMode = 'pincer'",`twoWingMode = ${JSON.stringify(wingMode)}`);
     const url=new URL(`../../src/loop.js?adoption-${instance++}`,import.meta.url).href;
     configs.set(url,config);globalThis.__adoption=w;w.loop=await import(url);
     t.mock.method(console,'log',s=>w.logs.push(JSON.parse(s)));
@@ -101,6 +110,7 @@ export async function adoptionFlow(t,{adoption=true,probe=true,opening=true,join
         globalThis.__adoption=w;w.tick=tick;w.bind();w.calls=[];w.logs=[];w.loop.runTick();
         w.membership=w.loop.getMembershipState();w.game=w.logs.find(r=>r.type==='game-state');w.d=w.game.secondaryObjective;
         if(w.d)assert(JSON.stringify(w.d).length<2700);
+        assert((w.game.twoWing?.queries??0)<=4);
         for(const c of w.myCreeps)assert(w.calls.filter(a=>a.id===c.id&&['move','moveTo'].includes(a.method)).length<=1);
         assert((w.d?.queries??0)+(w.d?.routeProbe?.queries??0)<=(tick===1?24:4));
         return w.d;

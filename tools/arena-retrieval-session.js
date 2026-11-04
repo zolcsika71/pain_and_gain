@@ -73,6 +73,9 @@ export function steamSession({ matchId, account, discovery = null, library = def
     }
     return {
         async login() {
+            // Fixed public reason codes distinguish startup from HTTP rejection.
+            // Never include native exception text, tickets, cookies or response bodies.
+            let failureCode = 'authentication-failed';
             try {
                 const validScope = discovery
                     ? matchId === undefined && /^[a-f0-9]{24}$/.test(discovery.accountId) && /^[a-f0-9]{24}$/.test(discovery.arenaId)
@@ -80,29 +83,39 @@ export function steamSession({ matchId, account, discovery = null, library = def
                 if (!validScope || typeof account !== 'string' || !account) {
                     throw new RetrievalError('invalid-identity');
                 }
-                binding = loadBinding(); binding.init(1137320);
+                failureCode = 'steam-binding-load-failed';
+                binding = loadBinding();
+                failureCode = 'steam-initialization-failed';
+                binding.init(1137320);
                 callbacks = setInterval(() => binding.runCallbacks(), 1000 / 30);
+                failureCode = 'steam-app-id-read-failed';
                 if (binding.utils.getAppId() !== 1137320) throw new RetrievalError('steam-app-mismatch');
+                failureCode = 'steam-ticket-acquisition-failed';
                 ticket = await binding.auth.getSessionTicketWithSteamId(1137320n);
                 if (closed) { close(); throw new RetrievalError('session-closed'); }
+                failureCode = 'steam-ticket-settle-failed';
                 await delay(1500);
+                failureCode = 'steam-ticket-encoding-failed';
                 ticketText = ticket.getBytes().toString('hex');
+                failureCode = 'authentication-request-failed';
                 const { response, status, body } = await request(`${origin}/api/auth/login`, {
                     method: 'POST', headers: { 'Content-Type': 'application/json', 'X-ArenaProtocolVersion': '1' },
                     body: JSON.stringify({ ticket: ticketText }),
                 });
                 if (status !== 200) throw new RetrievalError('authentication-failed');
+                failureCode = 'authentication-response-invalid';
                 const value = JSON.parse(body);
                 const identity = { id: value._id ?? value.user?._id, username: value.username ?? value.user?.username };
                 if (!/^[a-f0-9]{24}$/.test(identity.id) || identity.username !== account ||
                     (discovery && identity.id !== discovery.accountId)) {
                     throw new RetrievalError('authenticated-account-mismatch');
                 }
+                failureCode = 'authentication-cookie-read-failed';
                 cookie = response.headers.getSetCookie().map(c => c.split(';')[0]).join('; ');
                 if (!cookie) throw new RetrievalError('authentication-cookie-missing');
                 return identity;
             } catch (error) {
-                const primary = normalizedError(error, 'authentication-failed');
+                const primary = normalizedError(error, failureCode);
                 try { close(); } catch (cleanup) { withCleanup(primary, cleanup); }
                 throw primary;
             }

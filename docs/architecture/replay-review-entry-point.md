@@ -219,6 +219,51 @@ tick interval is extracted. A bound/error stops without fetching replacements.
 Counts are per invocation; selected response/hash/chunk limits remain pinned
 across resume. No runtime-duration guarantee or general streaming-memory claim.
 
+### Optional retained-output reservation
+
+`estimateReviewStorage(request)` validates the same selection and returns a
+conservative reservation without reading source payloads or writing output.
+It counts bounded raw responses, **every partial plus the final extraction**,
+request/report/receipt files and an extra2MiB for atomic report replacement.
+`retainedBytes` excludes that temporary report; `peakBytes` includes it. Before
+metadata identifies a replay it reserves the largest possible selected log set;
+this may overreserve across candidate IDs. Existing aggregate raw limits still
+apply. The calculation grants no source authority and does not change selection.
+
+Three optional request fields make a smaller reservation enforceable:
+
+- A descriptor's `maxBytes` is a positive integer at most8MiB. A larger returned
+  body rejects before raw publication, including on reuse. Omission keeps8MiB.
+- `limits.artifactBytes` is a positive integer at most32MiB, enforced separately
+  for each partial and final artifact. Omission keeps32MiB. An oversize extraction
+  rejects while preserving already retained raw evidence.
+- `limits.outputBytes` is an integer from5MiB through160MiB. A reservation above
+  it blocks with `output-budget` before invoking the source reader. The request
+  and blocked report remain. Omission preserves the previous behavior.
+
+Use known retained-body sizes as descriptor ceilings, then choose a conservative
+per-artifact ceiling. Call `estimateReviewStorage` before collection and compare
+the sum of reservations with the session's remaining storage, including existing
+session files. Set `limits.outputBytes` to the chosen per-request allocation.
+Underestimated ceilings fail closed; they never truncate evidence or fetch a
+replacement. All fields participate in the immutable request/code binding.
+
+This reserves the reader's normal artifacts for a valid successful extraction;
+it is not a filesystem quota, physical free-space check or bound on source
+callback allocations. Unrelated files, separately retained source copies and
+accumulated failure notes require additional accounting. Existing evidence is
+never deleted to meet the budget. Changing reader code invalidates old resume
+bindings as before: keep old sealed outputs, and use a new output directory for
+a separately authorized new extraction rather than rewriting their receipts.
+
+The generated dedicated151–160 qualification reserved5,867,376 retained bytes
+and7,964,528 peak bytes, retained2,427,994 bytes, and resumed with zero source
+rereads. Its full public middle audit accepts ten samples and seven active mixed
+ticks154–160, deduplicated across middle/tail. Context150 comes from the separately
+pinned opening. These are prior generated77e8 observations, not a native match or
+production comparison-adapter qualification. See the
+[checkpoint and exact outputs](/Users/zoltanka/.local/share/pain-and-gain-evidence/review-storage-20261101-jpc_d2t3/record.json).
+
 ## Evidence semantics and validation
 
 Identification, emitted-build verification, extraction and human gameplay review
