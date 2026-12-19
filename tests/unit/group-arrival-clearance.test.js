@@ -21,7 +21,8 @@ const rearAnchor = `    for (let i = 1; i < group.length; i++) {
 const currentDetourSource = beforePreparationSource;
 assert.equal(currentDetourSource.split(rearAnchor).length, 2);
 const detourSource = currentDetourSource.replace(rearAnchor, '');
-const contestSource = fs.readFileSync(contestURL, 'utf8');
+const contestSource = fs.readFileSync(contestURL, 'utf8')
+    .replace("from './supported-contest.js'", `from ${JSON.stringify(new URL('../../src/strategy/supported-contest.js', import.meta.url).href)}`);
 const seam = 'for (const c of [...guns, healer]) {';
 assert.equal(detourSource.split(seam).length, 2);
 const candidates = {};

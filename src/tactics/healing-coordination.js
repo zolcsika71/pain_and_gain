@@ -6,7 +6,9 @@ export const healingCoordinationLimits = Object.freeze({
     healers: 3, targets: 14, eligibilityProbes: 42, exposureChecks: 196,
     solves: 3, assignments: 87, searches: 0,
 });
+const directPower = 12, rangedPower = 4;
 const count = (c, type) => c.body.filter(p => p.type === type && p.hits > 0).length;
+const capacity = (actor, method) => count(actor, 'heal') * (method === 'heal' ? directPower : rangedPower);
 const range = (a, b) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
 const dense = (a, max) => Array.isArray(a) && a.length <= max && Array.from(a).every(x => x != null);
 const types = new Set(['move', 'tough', 'heal', 'attack', 'ranged_attack', 'work', 'carry']);
@@ -23,6 +25,24 @@ const same = (a, b) => a.targetId === b.targetId && a.method === b.method;
 const byId = (a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
 const permutation = (a, b) => dense(a, b.length) && a.length === b.length &&
     new Set(a).size === a.length && a.every(c => b.includes(c));
+
+function incomingWeaponBound(flags, enemies) {
+    const enemyModifier = (type, loss) => 1 - loss * flags.filter(f => f.my === false && f.effectType === type).length;
+    const attack = enemyModifier('eff_attack_modifier', .2), rangedAttack = enemyModifier('eff_ranged_attack_modifier', .2);
+    const vulnerability = 1 + .1 * flags.filter(f => f.my === true && f.effectType === 'eff_damage_taken_modifier').length;
+    const threats = enemies.filter(e => e.hits > 0).map(e => ({ enemy: e, step: count(e, 'move') ? 1 : 0,
+        melee: count(e, 'attack') * 30 * attack * vulnerability,
+        ranged: count(e, 'ranged_attack') * 10 * rangedAttack * vulnerability }));
+    return target => {
+        let incoming = 0;
+        for (const { enemy, step, melee, ranged } of threats) {
+            const distance = range(target, enemy);
+            if (distance <= 1 + step) incoming += melee;
+            if (distance <= 3 + step) incoming += ranged;
+        }
+        return incoming;
+    };
+}
 
 export function createHealingCoordination(observation, friends, enemies, injured) {
     if (!observation || !Number.isInteger(observation.tick) || observation.tick < 1 || observation.tick > 2000 ||
@@ -47,7 +67,7 @@ export function createHealingCoordination(observation, friends, enemies, injured
             throw Error('Unsupported healing observation');
         // Same documented nominal powers as the ordinary selector, with observed flags.
         return { actorId: actor.id, targetId: t.id, method: action.method,
-            planned: count(actor, 'heal') * (action.method === 'heal' ? 12 : 4) * modifier };
+            planned: capacity(actor, action.method) * modifier };
     };
     let ordinary, baseline, options;
     try {
@@ -74,19 +94,11 @@ export function createHealingCoordination(observation, friends, enemies, injured
         return { actions, rows, total: rows.reduce((n, r) => n + r.useful, 0) };
     };
     const base = evaluate(baseline);
-    const enemyModifier = (type, loss) => 1 - loss * observation.flags.filter(f => f.my === false && f.effectType === type).length;
-    const attackModifier = enemyModifier('eff_attack_modifier', .2), rangedModifier = enemyModifier('eff_ranged_attack_modifier', .2);
-    const damageModifier = 1 + .1 * observation.flags.filter(f => f.my === true && f.effectType === 'eff_damage_taken_modifier').length;
+    const incoming = incomingWeaponBound(observation.flags, enemies);
     const floors = base.rows.map(r => {
-        const t = actors.get(r.targetId); let incoming = 0;
-        for (const e of enemies) {
-            work.exposureChecks++;
-            if (e.hits <= 0) continue;
-            const distance = range(t, e), step = count(e, 'move') ? 1 : 0;
-            if (distance <= 1 + step) incoming += count(e, 'attack') * 30 * attackModifier * damageModifier;
-            if (distance <= 3 + step) incoming += count(e, 'ranged_attack') * 10 * rangedModifier * damageModifier;
-        }
-        return { useful: r.useful, planned: Math.min(r.planned, Math.max(t.hitsMax - t.hits, incoming)) };
+        const t = actors.get(r.targetId);
+        work.exposureChecks += enemies.length;
+        return { useful: r.useful, planned: Math.min(r.planned, Math.max(t.hitsMax - t.hits, incoming(t))) };
     });
     const protectedActions = baseline.filter(a => a.targetId !== null && count(actors.get(a.targetId), 'heal'));
     const completed = new Map(), selected = new Map(), recorded = new Set();
@@ -138,6 +150,114 @@ export function createHealingCoordination(observation, friends, enemies, injured
             recorded.add(actorId);
             if (typeof returnCode === 'number' && returnCode === 0) completed.set(actorId, chosen);
             else dirty = true;
+        },
+    };
+}
+
+// Ordinary tactics can defer one pure healer until its partners' returns are
+// known. Use only stationary participants so their current healing band and
+// the donor recipient's incoming bound do not depend on resolving our moves.
+export function prepareOrdinaryHealingAllocation(observation, friends, enemies, injured, movers) {
+    if (!(movers instanceof Set) || injured.length < 2) return null;
+    const healers = friends.filter(pure);
+    if (healers.length < 2 || healers.length > healingCoordinationLimits.healers) return null;
+    if (!injured.every(c => friends.includes(c) && c.hits > 0 && c.hits < c.hitsMax)) return null;
+    const modifier = closingHealModifier(observation.flags);
+    if (modifier === null || [...friends, ...enemies].some(c => c.effects != null &&
+        (!Array.isArray(c.effects) || c.effects.length))) return null;
+    const ordinary = new Map(friends.map(c => [c, selectHealingDecision(c, injured)]));
+    // The existing covered-self rule depends on original action order and credit.
+    if (healers.some(h => ordinary.get(h).action?.target === h)) return { ordinary };
+
+    const stationaryNonHealer = c => !movers.has(c.id) && !c.body.some(p => p.type === 'heal');
+    const targets = new Set(), supported = new Map();
+    for (const [actor, { action }] of ordinary) {
+        if (!action) continue;
+        const target = action.target;
+        targets.add(target);
+        if (movers.has(actor.id) || !stationaryNonHealer(target)) continue;
+        supported.set(target, (supported.get(target) ?? 0) + capacity(actor, action.method) * modifier);
+    }
+    const alternatives = injured.filter(c => !targets.has(c) && stationaryNonHealer(c));
+    if (!alternatives.length) return { ordinary };
+
+    let proposal = null, damageAt = null;
+    const demand = new Map();
+    for (const actor of healers.sort(byId)) {
+        const action = ordinary.get(actor).action;
+        if (!action || movers.has(actor.id)) continue;
+        const target = action.target;
+        const deficit = target.hitsMax - target.hits;
+        const remaining = (supported.get(target) ?? 0) - capacity(actor, action.method) * modifier;
+        if (remaining < deficit) continue;
+        if (!demand.has(target)) {
+            damageAt ??= incomingWeaponBound(observation.flags, enemies);
+            demand.set(target, Math.ceil(damageAt(target)));
+        }
+        const incoming = demand.get(target), floor = deficit + incoming;
+        if (target.hits <= incoming || remaining < floor) continue;
+        for (const recipient of alternatives) {
+            const distance = range(actor, recipient);
+            if (distance > 3 || distance !== actor.getRangeTo(recipient)) continue;
+            const method = distance <= 1 ? 'heal' : 'rangedHeal';
+            const gain = Math.min(recipient.hitsMax - recipient.hits, capacity(actor, method) * modifier);
+            if (gain <= 0) continue;
+            if (!proposal || gain > proposal.gain || gain === proposal.gain && (distance < proposal.distance ||
+                distance === proposal.distance && recipient.id < proposal.alternative.target.id)) {
+                proposal = { actor, target, floor, gain, distance, alternative: { method, target: recipient } };
+            }
+        }
+    }
+    if (!proposal) return { ordinary };
+    let accepted = 0;
+    return {
+        ordinary, deferred: proposal.actor,
+        select(actor, plan) {
+            return actor === proposal.actor && accepted >= proposal.floor
+                ? { action: proposal.alternative, outcome: 'selected', reason: 'healing-redistribution' } : plan;
+        },
+        record(actor, action, result) {
+            if (result === 0 && action.target === proposal.target && !movers.has(actor.id)) {
+                accepted += capacity(actor, action.method) * modifier;
+            }
+        },
+    };
+}
+
+// One tick of accepted nominal capacity, separate from observed HP.
+export function createCoveredSelfHeal() {
+    const scheduled = new Map();
+    let redirected = false;
+    const remaining = target => Math.max(0, target.hitsMax - target.hits - (scheduled.get(target)?.total ?? 0));
+
+    return {
+        select(actor, injured, ordinary) {
+            if (redirected || ordinary.action?.method !== 'heal' || ordinary.action.target !== actor ||
+                actor.hits * 10 < actor.hitsMax * 9 || actor.body.some(p => p.type === 'attack' || p.type === 'ranged_attack') ||
+                !scheduled.get(actor)?.direct || remaining(actor) > directPower) return ordinary;
+            const power = capacity(actor, 'heal');
+            let target = null;
+            let best = Math.min(remaining(actor), power);
+            for (const ally of injured) {
+                if (ally === actor || ally.my !== true || ally.hits <= 0 || actor.getRangeTo(ally) !== 1 ||
+                    !ally.body.some(p => (p.type === 'attack' || p.type === 'ranged_attack') && p.hits > 0)) continue;
+                const useful = Math.min(remaining(ally), power);
+                if (useful > best || (target && useful === best && ally.id < target.id)) {
+                    target = ally;
+                    best = useful;
+                }
+            }
+            if (!target) return ordinary;
+            redirected = true;
+            return { action: { method: 'heal', target }, outcome: 'selected', reason: 'injured-ally-in-range' };
+        },
+        record(actor, action, returnCode) {
+            if (returnCode !== 0) return;
+            const entry = scheduled.get(action.target) ?? { total: 0, direct: 0 };
+            const power = capacity(actor, action.method);
+            entry.total += power;
+            if (action.method === 'heal') entry.direct += power;
+            scheduled.set(action.target, entry);
         },
     };
 }

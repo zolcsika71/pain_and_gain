@@ -20,7 +20,7 @@ function freeze(value) {
 freeze(fixture);
 freeze(baseline);
 
-function recordedCreep(record, calls = []) {
+function recordedCreep(record, calls = [], returnCode = () => 0) {
     const creep = {
         ...record,
         // Presence-only adapter: 1 is an eligibility sentinel, NOT observed
@@ -32,7 +32,7 @@ function recordedCreep(record, calls = []) {
     for (const method of ['moveTo', 'heal', 'rangedHeal', 'attack', 'rangedAttack']) {
         creep[method] = target => {
             calls.push({ actorId: creep.id, method, target: { id: target.id, x: target.x, y: target.y } });
-            return 0; // Mock scheduling only; never alter HP, parts or positions.
+            return returnCode(creep, method, target); // Mock scheduling only.
         };
     }
     return freeze(creep);
@@ -241,4 +241,30 @@ test('mixed-body executor still preserves compatible attacks and healing-before-
         executeTactics([actor], [enemy], friends);
         assert.deepEqual(calls.map(c => c.method), wanted);
     }
+});
+
+test('covered self-heal redirects only after accepted direct coverage in recorded ticks', () => {
+    function run(tick, rejectFirst = false) {
+        const snapshot = fixture.snapshots.find(s => s.tick === tick);
+        const calls = [];
+        const creeps = snapshot.creeps.map(record => recordedCreep({ ...record, exists: true }, calls, (actor, method) =>
+            rejectFirst && actor.id === ownId('healer_1') && method === 'heal' ? -7 : 0));
+        const myCreeps = creeps.filter(c => c.my);
+        const enemies = creeps.filter(c => !c.my && c.hits > 0);
+        const injured = myCreeps.filter(c => c.hits > 0 && c.hits < c.hitsMax);
+        const flags = snapshot.flags.map(f => ({ ...f, exists: true,
+            my: f.owner === 'neutral' ? undefined : f.owner === 'me' }));
+        executeTactics(myCreeps, enemies, injured, null, { tick, creeps, myCreeps, enemies, flags }, false, false, true);
+        return calls.filter(c => ['heal', 'rangedHeal'].includes(c.method))
+            .map(c => [short(c.actorId), c.method, short(c.target.id)]);
+    }
+    assert.deepEqual(run(39), [
+        ['healer_1', 'heal', 'healer_3'], ['healer_3', 'heal', 'ranged_4'],
+    ]);
+    assert.deepEqual(run(41), [
+        ['healer_1', 'heal', 'healer_1'], ['healer_2', 'rangedHeal', 'healer_1'], ['healer_3', 'heal', 'ranged_4'],
+    ]);
+    assert.deepEqual(run(39, true), [
+        ['healer_1', 'heal', 'healer_3'], ['healer_3', 'heal', 'healer_3'],
+    ]);
 });

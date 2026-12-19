@@ -122,12 +122,13 @@ for(const options of [{flagRaidExperiment:false},{raidRangedFocusExperiment:null
     assert.equal(w.game.flagRaid.reason,'incompatible-configuration');assert.equal(searches,0);
     assert(!w.logs.some(r=>r.reason==='ranged-focus'));assert(!w.calls.some(c=>['move','moveTo'].includes(c.method)));
 });
-test('ranged focus preserves accepted-intent spillover instead of retargeting covered enemies',()=>{
+test('ranged focus preserves melee-backed spillover for both eligible shooters',()=>{
     const w=world();w.flags.forEach(f=>f.my=undefined);
     Object.assign(w.enemies[0],{x:43,y:41,hits:1});Object.assign(w.enemies[1],{x:43,y:39});Object.assign(w.enemies[2],{x:90,y:90});
     for(const e of w.enemies.slice(0,3))e.body=[{type:'move',hits:100},{type:'ranged_attack',hits:100}];
     const melee=w.myCreeps.find(c=>c.id==='guardM0');Object.assign(melee,{x:42,y:41});
     w.myCreeps=[melee,...w.myCreeps.filter(c=>c!==melee)];w.creeps=[...w.myCreeps,...w.enemies];
     assert.equal(focus(w).target.id,'a');executeTactics(w.myCreeps,w.enemies,[],null,w,true);
-    assert.equal(shots(w).find(([id])=>id==='bow1')[1],'b');assert.equal(shots(w).find(([id])=>id==='bow2')[1],'b');
+    assert.equal(shots(w).find(([id])=>id==='bow1')[1],'b');
+    assert.equal(shots(w).find(([id])=>id==='bow2')[1],'b');
 });

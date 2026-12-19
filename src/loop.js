@@ -26,6 +26,8 @@ import { beginEvidenceTick, closeEvidenceTick, logActionAttempt,
     logActionDecision, logCpuEvidence, logMembershipEvidence } from './debug/replay-evidence.js';
 
 const engagements = new Map();
+const healerRecoveryHistory = new Map();
+const healerFlagRecoveryHistory = new Map();
 const { oneHealerEscortExperiment, oneScoutFlagExperiment, scoutHoldExperiment, squadPairExperiment } = configuration;
 let secondaryObjective = null;
 let openingConcentrationLimit = null;
@@ -69,6 +71,8 @@ export function runTick() {
     const matchReset = state.tick <= lastTick;
     if (matchReset) {
         engagements.clear();
+        healerRecoveryHistory.clear();
+        healerFlagRecoveryHistory.clear();
         flagAllocation = null;
         healerEscort = null;
         lastIdleDiagnostic = null;
@@ -94,14 +98,23 @@ export function runTick() {
     const priorityKnown = typeof configuration.raidEarlyFlagPriorityExperiment === 'boolean';
     const detourKnown = typeof configuration.raidGroupTravelDetourExperiment === 'boolean';
     const localKnown = !Object.hasOwn(configuration, 'raidLocalGroupExperiment') || typeof configuration.raidLocalGroupExperiment === 'boolean';
-    const raidRequested = configuration.flagRaidExperiment === true || configuration.raidRangedFocusExperiment === true ||
+    const assaultKnown = !Object.hasOwn(configuration, 'raidConcentratedAssaultExperiment') || typeof configuration.raidConcentratedAssaultExperiment === 'boolean';
+    const cohortKnown = !Object.hasOwn(configuration, 'raidOpeningCohortExperiment') || typeof configuration.raidOpeningCohortExperiment === 'boolean';
+    const neutralKnown = !Object.hasOwn(configuration, 'neutralCohortCaptureExperiment') || typeof configuration.neutralCohortCaptureExperiment === 'boolean';
+    const recoveryKnown = !Object.hasOwn(configuration, 'raidQuietHealerRecoveryExperiment') || typeof configuration.raidQuietHealerRecoveryExperiment === 'boolean';
+    const raidRequested = configuration.neutralCohortCaptureExperiment === true || !neutralKnown || configuration.flagRaidExperiment === true || configuration.raidRangedFocusExperiment === true ||
         configuration.raidHealingRedistributionExperiment === true || configuration.raidEarlyFlagPriorityExperiment === true ||
         configuration.raidGroupTravelDetourExperiment === true || configuration.raidLocalGroupExperiment === true ||
+        configuration.raidConcentratedAssaultExperiment === true || configuration.raidQuietHealerRecoveryExperiment === true || configuration.raidOpeningCohortExperiment === true || !assaultKnown || !recoveryKnown || !cohortKnown ||
         !focusKnown || !healingKnown || !priorityKnown || !detourKnown || !localKnown;
-    const raidCompatible = configuration.flagRaidExperiment === true && focusKnown && healingKnown && priorityKnown && detourKnown && localKnown &&
+    const raidCompatible = configuration.flagRaidExperiment === true && focusKnown && healingKnown && priorityKnown && detourKnown && localKnown && assaultKnown && recoveryKnown && cohortKnown && neutralKnown &&
+        (configuration.neutralCohortCaptureExperiment !== true || configuration.raidOpeningCohortExperiment === true) &&
+        (configuration.raidOpeningCohortExperiment !== true || configuration.raidConcentratedAssaultExperiment === true && configuration.raidLocalGroupExperiment === true && configuration.raidGroupTravelDetourExperiment === true) &&
+        (configuration.raidQuietHealerRecoveryExperiment !== true || configuration.raidConcentratedAssaultExperiment === true && configuration.raidLocalGroupExperiment === true && configuration.raidGroupTravelDetourExperiment === true) &&
+        (configuration.raidConcentratedAssaultExperiment !== true || configuration.raidLocalGroupExperiment === true) &&
         (configuration.raidLocalGroupExperiment !== true || configuration.raidGroupTravelDetourExperiment === true) && Object.entries(configuration)
         .filter(([name]) => name.endsWith('Experiment'))
-        .every(([name,value]) => ['flagRaidExperiment','raidRangedFocusExperiment','raidHealingRedistributionExperiment','raidEarlyFlagPriorityExperiment','raidGroupTravelDetourExperiment','raidLocalGroupExperiment','oneHealerEscortExperiment'].includes(name)
+        .every(([name,value]) => ['neutralCohortCaptureExperiment','flagRaidExperiment','raidRangedFocusExperiment','raidHealingRedistributionExperiment','raidEarlyFlagPriorityExperiment','raidGroupTravelDetourExperiment','raidLocalGroupExperiment','raidConcentratedAssaultExperiment','raidQuietHealerRecoveryExperiment','raidOpeningCohortExperiment','oneHealerEscortExperiment'].includes(name)
             ? typeof value === 'boolean' : value === false);
     const rallyHealers = configuration.rallyHealerSupportExperiment;
     const rangedScreen = configuration.rangedScreenExperiment;
@@ -247,6 +260,10 @@ export function runTick() {
         compatible: raidCompatible, earlyFlagPriority: configuration.raidEarlyFlagPriorityExperiment === true,
         groupTravelDetour: configuration.raidGroupTravelDetourExperiment === true,
         localGroup: configuration.raidLocalGroupExperiment === true,
+        concentratedAssault: configuration.raidConcentratedAssaultExperiment === true,
+        quietHealerRecovery: configuration.raidQuietHealerRecoveryExperiment === true,
+        openingCohort: configuration.raidOpeningCohortExperiment === true,
+        neutralCohortCaptureExperiment: configuration.neutralCohortCaptureExperiment === true,
         search: pathFinder.searchPath,
         CostMatrix: pathFinder.CostMatrix, terrainAt: getTerrainAt,
     }) : null;
@@ -289,10 +306,16 @@ export function runTick() {
     if (escortPlan?.transition) logHealerEscortDiagnostic({ tick: state.tick,
         phase: 'before-actions', ...escortPlan.transition, range: escortPlan.escort?.distance ?? null,
         targetId: null, returnCode: null });
+    const ordinaryFlagTravel = !openingRequested && !raidRequested && !wingsRequested && !rallyRequested &&
+        configuration.secondaryObjectiveExperiment !== true;
+    const healingMoves = !raidRequested && damagedFriends.length > 1 ? new Set() : null;
     moveCreeps(myCreeps, enemies, flag, engagements, fallbackById?.fallbackById,
         escortPlan?.escort, escortPlan?.escort ? diagnostic => logHealerEscortDiagnostic({ tick: state.tick,
             phase: 'movement', reason: null, ...diagnostic }) : null, actionReporter, !openingRequested && scoutHoldExperiment,
-        pairPlan, { creeps: state.creeps, terrainAt: getTerrainAt, flags }, secondary?.fallbackById, raid?.moves ?? prepared?.moves,
+        pairPlan, { creeps: state.creeps, terrainAt: getTerrainAt, flags, flagDefense: ordinaryFlagTravel, healingMoves,
+            healerRecovery: { tick: state.tick, history: healerRecoveryHistory,
+                flagHistory: ordinaryFlagTravel ? healerFlagRecoveryHistory : undefined }
+        }, secondary?.fallbackById, raid?.moves ?? prepared?.moves,
         raid ? 'flag-raid' : secondary?.movement?.kind, !raidRequested && !openingRequested && configuration.healerUsefulClosingExperiment === true
             ? { healModifier: closingHealModifier(flags) } : null, locked?.moves, openingCentreIds, concentrationHoldIds,
         configuration.combatApproachSupportExperiment === true, wings?.moves, contactCompatible,
@@ -300,7 +323,8 @@ export function runTick() {
         rangedScreen === true && contactCompatible);
     executeTactics(myCreeps, enemies, damagedFriends, actionReporter, state,
         raidCompatible && raid?.state.phase === 'active' && configuration.raidRangedFocusExperiment === true,
-        raidCompatible && raid?.state.phase === 'active' && configuration.raidHealingRedistributionExperiment === true);
+        raidCompatible && raid?.state.phase === 'active' && configuration.raidHealingRedistributionExperiment === true,
+        !raidRequested, healingMoves, raidCompatible ? raid?.meleeFocus ?? null : null);
     const limitKind = state.tick === 1 ? 'first-tick' : 'ordinary-tick';
     const limitNs = state.tick === 1 ? arenaInfo.cpuTimeLimitFirstTick : arenaInfo.cpuTimeLimit;
     const elapsedNs = getCpuTime();

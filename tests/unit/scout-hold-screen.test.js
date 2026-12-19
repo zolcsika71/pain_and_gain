@@ -13,12 +13,12 @@ const replayId = 'b'.repeat(24);
 const taskId = 'codex/screen-cache-test';
 
 async function cacheFixture(t) {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'scout-hold-cache-'));
+    const root = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'scout-hold-cache-'));
     t.after(() => fs.rmSync(root, { recursive: true, force: true }));
     // Execute unmodified modules in a synthetic project; never redirect production evidence.
     for (const file of ['scout-hold-screen.js', 'replay-analysis.js',
         'replay-logs.js', 'replay-score-analysis.js', 'replay-authority-guard.js',
-        'replay-store-payloads.js', 'retrieval-files.js']) {
+        'replay-store-payloads.js', 'replay-production-scope.js', 'retrieval-files.js']) {
         fs.mkdirSync(path.join(root, 'tools'), { recursive: true });
         fs.copyFileSync(new URL(`../../tools/${file}`, import.meta.url), path.join(root, 'tools', file));
     }
@@ -163,8 +163,9 @@ test('current manifest and evidence-directory aliases cannot bypass fresh path v
         const moved = `${original}-moved`;
         fs.renameSync(original, moved);
         fs.symlinkSync(moved, original);
-        assert.ok(f.fresh().summary.fail > 0);
-        assert.throws(() => f.screen(), /Unsafe managed evidence/);
+        const code = name === 'manifest.json' ? 'unsafe-path' : 'UNSAFE_PATH';
+        assert.throws(() => f.fresh(), { code });
+        assert.throws(() => f.screen(), { code });
     }
 });
 const actor = { id: 'scout', my: true, x: 47, y: 50, hits: 100, hitsMax: 100, fatigue: 0 };

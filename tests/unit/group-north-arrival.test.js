@@ -10,7 +10,8 @@ const raidURL=new URL('../../src/strategy/flag-raid.js',import.meta.url).href;
 const contestURL=new URL('../../src/strategy/flag-raid-contest.js',import.meta.url).href;
 const detourURL=new URL('../../src/strategy/group-travel-detour.js',import.meta.url).href;
 const candidateURL=new URL('../fixtures/group-goal-progress-candidate.js',import.meta.url).href;
-const source=fs.readFileSync(new URL(contestURL),'utf8');
+const source=fs.readFileSync(new URL(contestURL),'utf8')
+    .replace("from './supported-contest.js'", `from ${JSON.stringify(new URL('../../src/strategy/supported-contest.js', import.meta.url).href)}`);
 const moduleURL=code=>'data:text/javascript;base64,'+Buffer.from(code).toString('base64');
 function contestWith(exportName){
     const wrapper=moduleURL(`export {groupDetourLimits,supportedGroupStep} from ${JSON.stringify(detourURL)};

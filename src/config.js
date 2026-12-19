@@ -52,5 +52,17 @@ export const raidHealingRedistributionExperiment = false;
 export const raidEarlyFlagPriorityExperiment = false;
 // Bounded obstacle-aware supported group travel; requires compatible flag raid.
 export const raidGroupTravelDetourExperiment = false;
-// Quiet fallback with two local ranged fighters and their supported melee ally.
+// Local mixed quiet recovery or three supported melee allies against an isolated guard.
 export const raidLocalGroupExperiment = false;
+
+// One five-member assault after quartet rejection; requires raid/local-group/detour.
+export const raidConcentratedAssaultExperiment = false;
+
+// Quiet healing access for a disarmed healer; requires raid/local/detour/assault.
+export const raidQuietHealerRecoveryExperiment = false;
+
+// Observed birth support transfer; requires raid/local/detour/assault.
+export const raidOpeningCohortExperiment = false;
+
+// Private neutral capture authority; requires the original opening raid.
+export const neutralCohortCaptureExperiment = false;

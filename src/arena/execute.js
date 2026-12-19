@@ -1,8 +1,11 @@
 import { selectHealingDecision } from '../tactics/healing.js';
-import { createHealingCoordination } from '../tactics/healing-coordination.js';
-import { createSpilloverContext, selectSpilloverDecision, planRangedFocus, applyRangedFocus } from '../tactics/combat.js';
-import { selectMovementPlan, localRetreatStep } from '../tactics/movement.js';
+import { createCoveredSelfHeal, createHealingCoordination, prepareOrdinaryHealingAllocation } from '../tactics/healing-coordination.js';
+import { createSpilloverContext, selectSpilloverDecision, planRangedFocus, applyRangedFocus, applyMeleeFocus } from '../tactics/combat.js';
+import { selectMovementPlan, localRetreatStep, mayNeedRetreatSupport, preserveRetreatHealing,
+    observeHealerRecovery, rememberHealerRecovery, observeFlagRecovery, rememberFlagRecovery,
+    hasFlagRecovery, neutralFlagApproach, recoverNeutralFlagSteps } from '../tactics/movement.js';
 import { canPrepareCombatApproachSupport, gateCombatApproaches } from '../tactics/combat-approach-support.js';
+import { quietOccupiedFlags, holdOccupiedFlagSupport } from '../tactics/friendly-flag-defense.js';
 import { prepareFirstContactApproaches } from '../tactics/first-contact-approach.js';
 import { prepareRallyHealerSupport } from '../tactics/rally-healer-support.js';
 import { prepareRangedScreen } from '../tactics/ranged-screen.js';
@@ -101,6 +104,11 @@ export function moveCreeps(myCreeps, enemies, flag, engagements = new Map(), fal
     engagementMoves = null, openingCentreIds = null, concentrationHoldIds = null, combatApproachSupport = false, twoWingMoves = null,
     firstContactApproach = false, rallyHealerSupport = false, rangedScreen = false) {
     const spacing = spacingContext ? { ...spacingContext, reserved: new Set() } : null;
+    const healerRecovery = spacing?.healerRecovery;
+    if (healerRecovery) spacing.healerRecoveryMisses = observeHealerRecovery(myCreeps, healerRecovery);
+    const flagStalls = healerRecovery?.flagHistory ? observeFlagRecovery(myCreeps, healerRecovery, spacing.flags) : null;
+    const flagRecovery = hasFlagRecovery(flagStalls);
+    const defendedFlags = spacing?.flagDefense ? quietOccupiedFlags(myCreeps, enemies, spacing.flags) : null;
     const ownedIds = new Set(myCreeps.map(creep => creep.id));
     for (const id of engagements.keys()) if (!ownedIds.has(id)) engagements.delete(id);
     // Vacating leader is executed before its follower regardless of observation order.
@@ -146,7 +154,10 @@ export function moveCreeps(myCreeps, enemies, flag, engagements = new Map(), fal
                 ? 'move' : 'moveTo' : null };
     };
     let prepared = null;
-    if ((combatApproachSupport === true || firstContactApproach === true || rallyHealerSupport === true || rangedScreen === true) && canPrepareCombatApproachSupport(myCreeps, enemies)) {
+    const retreatSupport = spacing && typeof spacing.terrainAt === 'function' &&
+        mayNeedRetreatSupport(myCreeps, enemies);
+    if ((retreatSupport || flagRecovery || defendedFlags || combatApproachSupport === true || firstContactApproach === true ||
+        rallyHealerSupport === true || rangedScreen === true) && canPrepareCombatApproachSupport(myCreeps, enemies)) {
         prepared = new Map();
         const planningSpacing = spacing ? { ...spacing, reserved: new Set(spacing.reserved) } : null;
         // Same selectors, order and retreat reservations as execution. No API
@@ -162,11 +173,32 @@ export function moveCreeps(myCreeps, enemies, flag, engagements = new Map(), fal
             pairPlan?.context?.leaderId, pairPlan?.context?.followerId]);
         if (rallyHealerSupport === true)
             prepared = prepareRallyHealerSupport(myCreeps, enemies, prepared, planningSpacing, flag, excluded).plans;
+        if (retreatSupport) {
+            // Do not feed revised healer commands back into ranged retreat selection.
+            // Also leave all fixed destinations and pair/escort owners available to their plans.
+            const supportSpacing = { ...planningSpacing, reserved: new Set(planningSpacing.reserved), fixedReserved: new Set() };
+            for (const { plan, method } of prepared.values()) {
+                if (method === 'move') {
+                    supportSpacing.reserved.add(`${plan.target.x},${plan.target.y}`);
+                    supportSpacing.fixedReserved.add(`${plan.target.x},${plan.target.y}`);
+                }
+            }
+            for (const { target } of pairPlan?.moves.values() ?? []) {
+                if (target) {
+                    supportSpacing.reserved.add(`${target.x},${target.y}`);
+                    supportSpacing.fixedReserved.add(`${target.x},${target.y}`);
+                }
+            }
+            preserveRetreatHealing(myCreeps, enemies, prepared, supportSpacing, excluded);
+        }
         if (combatApproachSupport === true) prepared = gateCombatApproaches(myCreeps, prepared, excluded).plans;
         if (firstContactApproach === true)
             prepared = prepareFirstContactApproaches(myCreeps, enemies, prepared, planningSpacing, excluded).plans;
         if (rangedScreen === true)
             prepared = prepareRangedScreen(myCreeps, enemies, prepared, planningSpacing, excluded).plans;
+        if (flagRecovery) recoverNeutralFlagSteps(myCreeps, enemies, prepared, planningSpacing,
+            flagStalls, excluded, pairPlan?.moves);
+        if (defendedFlags) holdOccupiedFlagSupport(myCreeps, enemies, prepared, defendedFlags, excluded, pairPlan?.moves);
     }
     let leaderAccepted = false;
     for (const creep of ordered) {
@@ -184,6 +216,7 @@ export function moveCreeps(myCreeps, enemies, flag, engagements = new Map(), fal
                 actions: action ? [action] : [], ...pair });
             let returnCode = null;
             if (action) {
+                spacing?.healingMoves?.add(creep.id);
                 const attempted = actionAtCall(action);
                 returnCode = creep[action.method](action.target) ?? null;
                 if (decision) reporter.attempt(decision, 0, attempted, returnCode);
@@ -204,6 +237,7 @@ export function moveCreeps(myCreeps, enemies, flag, engagements = new Map(), fal
                 reason: rejected ? 'pair-leader-command-rejected' : paired.reason,
                 actions: action ? [action] : [], ...pair });
             if (action) {
+                spacing?.healingMoves?.add(creep.id);
                 const attempted = actionAtCall(action);
                 const returnCode = paired.followsLeader
                     ? creep.moveTo(action.target, { ignore: [leader] }) : creep.moveTo(action.target);
@@ -212,7 +246,7 @@ export function moveCreeps(myCreeps, enemies, flag, engagements = new Map(), fal
             }
             continue;
         }
-        const { plan, method } = prepared?.get(creep.id) ?? selectPlan(creep, spacing);
+        const { plan, method, recoveryTarget, stalledFlag } = prepared?.get(creep.id) ?? selectPlan(creep, spacing);
         if (plan.engagement) engagements.set(creep.id, plan.engagement);
         else engagements.delete(creep.id);
         const action = plan.target
@@ -221,24 +255,41 @@ export function moveCreeps(myCreeps, enemies, flag, engagements = new Map(), fal
             actorId: creep.id, outcome: plan.outcome, reason: plan.reason,
             actions: action ? [action] : [], ...pair });
         if (action) {
+            spacing?.healingMoves?.add(creep.id);
             // A failed/unknown call does not free the tile for another retreat
             // this tick; the next observation rebuilds these local reservations.
             if (['ranged-melee-retreat', 'healer-pressure-retreat'].includes(plan.reason))
                 spacing.reserved.add(`${plan.target.x},${plan.target.y}`);
-            issueAction(creep, action, decision, 0, reporter);
+            const flagIntent = healerRecovery?.flagHistory
+                ? stalledFlag ?? neutralFlagApproach(creep, plan, method, spacing.flags) : null;
+            const origin = (healerRecovery && recoveryTarget) || flagIntent ? { x: creep.x, y: creep.y } : null;
+            const returnCode = issueAction(creep, action, decision, 0, reporter);
+            if (origin && recoveryTarget) rememberHealerRecovery(healerRecovery, creep.id, origin, action.target,
+                recoveryTarget, spacing.healerRecoveryMisses?.get(creep.id), returnCode === 0);
+            if (flagIntent) rememberFlagRecovery(healerRecovery, creep.id, origin, flagIntent,
+                flagStalls?.get(creep.id), returnCode === 0, stalledFlag !== undefined);
         }
     }
 }
 
-export function executeTactics(myCreeps, enemies, damagedFriends, reporter = null, observation = null, rangedFocus = false, healingRedistribution = false) {
+export function executeTactics(myCreeps, enemies, damagedFriends, reporter = null, observation = null, rangedFocus = false,
+    healingRedistribution = false, coveredSelfHeal = false, healingMoves = null, meleeFocus = null) {
     // Scoped to this invocation/tick. Logging never supplies policy accounting.
     const context = observation ? createSpilloverContext(observation, myCreeps, enemies) : null;
     const focus = rangedFocus === true ? planRangedFocus(observation, myCreeps, enemies, damagedFriends) : null;
     const coordination = healingRedistribution === true ? createHealingCoordination(observation, myCreeps, enemies, damagedFriends) : null;
+    const coveredSelf = coveredSelfHeal === true && healingRedistribution === false && context?.enemyRosterComplete === true && damagedFriends.length <= 14 &&
+        !observation.flags.some(f => f.my === true && f.effectType === 'eff_heal_modifier') ? createCoveredSelfHeal() : null;
+    const allocation = coveredSelfHeal === true && healingRedistribution === false && context?.enemyRosterComplete === true &&
+        damagedFriends.length <= 14 ? prepareOrdinaryHealingAllocation(observation, myCreeps, enemies, damagedFriends, healingMoves) : null;
+    const deferred = allocation?.deferred;
+    const order = deferred ? [...myCreeps.filter(c => c !== deferred), deferred] : myCreeps;
     const earlierIntents = [];
-    let sequence = 0;
-    for (const creep of myCreeps) {
-        const healingPlan = coordination ? coordination.select(creep) : selectHealingDecision(creep, damagedFriends);
+    let sequence = 0, rangedRedirected = false;
+    for (const [actorIndex, creep] of order.entries()) {
+        const ordinary = coordination ? coordination.select(creep) : allocation?.ordinary.get(creep) ?? selectHealingDecision(creep, damagedFriends);
+        const protectedPlan = coveredSelf?.select(creep, damagedFriends, ordinary) ?? ordinary;
+        const healingPlan = allocation?.select?.(creep, protectedPlan) ?? protectedPlan;
         const healing = healingPlan.action;
         const healingAction = healing ? { ...healing, targetKind: 'creep' } : null;
         const healingDecision = reportDecision(reporter, { phase: 'tactics', channel: 'healing',
@@ -247,11 +298,15 @@ export function executeTactics(myCreeps, enemies, damagedFriends, reporter = nul
         if (healingAction) {
             const result = issueAction(creep, healingAction, healingDecision, 0, reporter);
             coordination?.record(creep.id, healingAction.method, healingAction.target.id, result);
+            coveredSelf?.record(creep, healingAction, result);
+            allocation?.record?.(creep, healingAction, result);
         }
 
         const baseline = selectSpilloverDecision(creep, enemies, healing, context
-            ? { ...context, sequence, earlierIntents } : null);
-        const combatPlan = focus ? applyRangedFocus(baseline, creep, enemies, focus) : baseline;
+            ? { ...context, sequence, earlierIntents, rangedRedirected, rangedFocus, order, actorIndex } : null);
+        const rangedPlan = focus ? applyRangedFocus(baseline, creep, enemies, focus) : baseline;
+        const combatPlan = meleeFocus ? applyMeleeFocus(rangedPlan, creep, enemies, meleeFocus) : rangedPlan;
+        if (combatPlan.spillover === 'ranged') rangedRedirected = true;
         const combatActions = combatPlan.actions.map(action => ({ ...action, targetKind: 'creep' }));
         const combatDecision = reportDecision(reporter, { phase: 'tactics', channel: 'combat',
             actorId: creep.id, outcome: combatPlan.outcome, reason: combatPlan.reason,

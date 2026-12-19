@@ -859,8 +859,66 @@ for(const mirror of [false,true])test(`defense contact handoff retains favourabl
 test('defense contact strength screen includes approaching weapons before admitting a handoff',()=>{
     const f=settledDefense(world()),{w,flag}=f;supply(w,f.p);approachObservation(f,12,30);
     assert(range(f.foe,flag)>12);assert(f.ids.every(id=>range(w.actor(id),f.foe)>6));
-    const p=plan(w,f.p.state);assert.equal(p.diagnostic.contest.reason,'unfavourable-strength');
+    // Reserve strength stays visible during a quiet hold; it still vetoes contact.
+    const hold=plan(w,f.p.state);assert.equal(hold.diagnostic.contest.reason,'quiet-defense');
+    assert.equal(hold.state.contest.mode,'travel');assert(f.ids.every(id=>hold.moves.get(id)===null));
+    assert(hold.diagnostic.contest.strength[1]>hold.diagnostic.contest.strength[0]);
+    supply(w,hold);approachObservation(f,11,30);
+    const p=plan(w,hold.state);assert.equal(p.diagnostic.contest.reason,'unfavourable-strength');
     assert.equal(p.state.contest.phase,'cooldown');
+});
+test('raid merge preserves quiet holds beside a healthy outsider and releases if it needs healing',()=>{
+    const f=settledDefense(world()),{w}=f;supply(w,f.p);approachObservation(f,12,30);
+    const healer=w.actor(f.ids[0]);
+    const outsider=w.myCreeps.find(c=>!f.ids.includes(c.id)&&c.body.some(p=>p.type==='attack'));
+    const position=[-1,0,1].flatMap(dx=>[-1,0,1].map(dy=>({x:healer.x+dx,y:healer.y+dy})))
+        .find(p=>!w.creeps.some(c=>cell(c)===cell(p))&&range(p,f.foe)-4>=8);
+    assert(position);Object.assign(outsider,position);w.distinct();
+    // Supply an alternate generated prior observation with this outsider
+    // already stationary here; do not claim an uncommanded teleport occurred.
+    const previous=structuredClone(f.p.state);
+    Object.assign(previous.frame.find(c=>c.id===outsider.id),position);
+    previous.proposed.find(c=>c.id===outsider.id).next=null;
+    const hold=plan(w,previous);assert.equal(hold.diagnostic.contest.reason,'quiet-defense');
+    assert(f.ids.every(id=>hold.moves.has(id)&&hold.moves.get(id)===null));
+    assert.equal(hold.state.contest.defenseStarted,f.p.state.contest.defenseStarted);
+    outsider.hits--;const released=plan(w,previous);
+    assert.equal(released.diagnostic.contest.reason,'unfavourable-strength');
+    assert.equal(released.state.contest.phase,'cooldown');
+});
+test('quiet defense real loop owns four holds then yields to unsafe-pressure escape',async t=>{
+    const w=await loopWorld(t),{flag,foe}=deadlineWorld(w,{distance:6});let ids,edge,deadline,held=false,released=false;
+    // Start outsiders far from the quartet; subsequent positions come only
+    // from emitted movement decisions, preserving displacement validation.
+    w.myCreeps.filter(c=>!['medic','bow1','bow2','guardR2'].includes(c.id))
+        .forEach((c,i)=>Object.assign(c,{x:70+i%4,y:70+Math.floor(i/4)}));w.distinct();
+    for(let tick=1;tick<=24;tick++){
+        if(edge){
+            foe.body=[{type:'move',hits:100},...Array.from({length:30},()=>({type:'ranged_attack',hits:100}))];
+            Object.assign(foe,{x:edge.x-(held?11:12),y:edge.y});w.distinct();
+        }
+        w.step(tick);const c=w.game.flagRaid.contest;
+        const rows=w.logs.filter(r=>r.type==='action-decision'&&r.channel==='movement');
+        assert.equal(rows.length,14);assert(rows.every(validActionDecision));
+        assert(!w.calls.some(a=>a.method==='moveTo'));
+        for(const actor of w.myCreeps)assert(w.calls.filter(a=>a.id===actor.id&&a.method==='move').length<=1);
+        if(edge&&!held){
+            assert.equal(c.reason,'quiet-defense');assert.equal(c.deadline,deadline);
+            assert(ids.every(id=>rows.find(r=>r.actorId===id).actions.length===0));
+            assert(!w.calls.some(a=>ids.includes(a.id)&&a.method==='move'));held=true;
+        }else if(edge&&held){
+            assert.equal(c.reason,'unfavourable-strength');assert(w.game.flagRaid.evadingMask);
+            assert(w.calls.some(a=>ids.includes(a.id)&&a.method==='move'));released=true;break;
+        }
+        if(!edge&&c.budget==='defense'){
+            ids=c.members.map(slot=>w.spacing.creeps[slot].id);deadline=c.deadline;
+            if(ids.every(id=>rows.find(r=>r.actorId===id).actions.length===0))
+                edge=ids.map(id=>w.actor(id)).reduce((a,b)=>b.x<a.x?b:a);
+        }
+        for(const row of rows){const q=row.actions[0]?.target;if(q)Object.assign(w.actor(row.actorId),{x:q.x,y:q.y});}
+        if(w.myCreeps.some(u=>cell(u)===cell(flag)))flag.my=true;
+    }
+    assert(held&&released);
 });
 test('defense handoff boundary near-guard control admits favourable contact without resetting defense',()=>{
     const f=settledDefense(world()),{w,flag,foe}=f;supply(w,f.p);
@@ -1583,6 +1641,29 @@ function independentWithdrawal(w,g){
     const previous=structuredClone(g.previous);previous.contest={phase:'cooldown',until:w.tick+4};
     return plan(w,previous);
 }
+for(const mirrored of [false,true])test(`supported withdrawal owns quiet member holds against ordinary travel mirrored=${mirrored}`,()=>{
+    const w=world(),g=withdrawalWorld(w,mirrored),quiet=g.bows[0];
+    Object.assign(quiet,mirrored?{x:61,y:60}:{x:38,y:39});w.distinct();
+    const admitted=plan(w);assert.equal(admitted.state.contest.phase,'active');
+    supply(w,admitted,{displace:false});
+    Object.assign(g.reinforcement,{x:g.foe.x,y:g.foe.y+(mirrored?-2:2)});
+    w.flags.find(f=>f.id==='east').my=false;w.distinct();
+    const p=plan(w,admitted.state);
+    assert.equal(p.diagnostic.contest.withdrawal,'supported');
+    assert.equal(raidMargin(w,quiet),8);
+    assert.equal(p.state.contest.until,w.tick+5);
+    assert.equal(p.moves.get(quiet.id),null,'quiet withdrawal hold must survive ordinary flag travel');
+    assert(p.diagnostic.armyTargets.every(([slot])=>!g.ids.includes(w.creeps[slot].id)));
+    assert.deepEqual(withdrawalSupportFailures(w,g.ids,p.moves),[]);
+    assertWithdrawalSteps(w,g.ids,p.moves);
+    const released=structuredClone(p.state);delete released.contest.ids;
+    supply(w,p,{displace:false});
+    const continued=plan(w,p.state),independent=plan(w,released);
+    assert.equal(continued.diagnostic.contest.withdrawal,'supported');
+    assert.equal(continued.state.contest.until,p.state.contest.until);
+    assert.equal(continued.moves.get(quiet.id),null);
+    assert(independent.moves.get(quiet.id),'released member has an ordinary travel step');
+});
 function withdrawalSupportFailures(w,ids,moves){
     const failures=[];
     for(let mask=0;mask<16;mask++){
@@ -1655,6 +1736,22 @@ test('withdrawal comparison actual loop withdraws without duplicate movement and
     assert.equal(w.game.flagRaid.contest.withdrawal,'supported');
     const coverage=summarizeDiagnosticCoverage(w.logs.filter(r=>r.type==='game-state').map(JSON.stringify),w.logs.filter(r=>r.recordId).map(entry=>({entry,key:entry.recordId})));
     assert.deepEqual(coverage.completeTicks,[3]);assert.deepEqual(coverage.correlationIssues,[]);
+});
+test('supported withdrawal quiet hold reaches the executor without an ordinary travel command',async t=>{
+    const w=await loopWorld(t),g=withdrawalWorld(w),quiet=g.bows[0];
+    Object.assign(quiet,{x:38,y:39});w.distinct();w.step(1);
+    Object.assign(g.reinforcement,{x:50,y:42});w.flags.find(f=>f.id==='east').my=false;w.distinct();
+    for(const tick of [2,3]){
+        w.step(tick);
+        const raid=w.game.flagRaid;
+        assert.equal(raid.contest.withdrawal,'supported');assert.equal(raid.contest.withdrawalUntil,7);
+        assert(!raid.armyTargets.some(([slot])=>raid.contest.members.includes(slot)));
+        assert(!w.calls.some(c=>c.id===quiet.id&&(c.method==='move'||c.method==='moveTo')));
+        const decisions=w.logs.filter(r=>r.type==='action-decision'&&r.channel==='movement');
+        assert.equal(decisions.length,14);assert.equal(decisions.filter(r=>r.actorId===quiet.id).length,1);
+        for(const id of g.ids)assert(w.calls.filter(c=>c.method==='move'&&c.id===id).length<=1);
+        assert(w.calls.some(c=>g.ids.includes(c.id)&&c.method==='move'),'threatened members still escape');
+    }
 });
 
 for(const mirrored of [false,true])test(`supported withdrawal keeps buffered escape support mirrored=${mirrored}`,()=>{

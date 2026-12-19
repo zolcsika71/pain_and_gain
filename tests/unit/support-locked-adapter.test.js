@@ -10,9 +10,10 @@ const plan = (w, previous = null, owners = {}) => planSupportLockedTick(observat
     { terrainAt: w.spacing.terrainAt, engagements: w.engagements, ...owners });
 
 test('inactive adapter config preserves existing switches', () => {
-    assert.deepEqual({ ...configuration }, { oneScoutFlagExperiment: false, oneHealerEscortExperiment: true,
+    const expected = { oneScoutFlagExperiment: false, oneHealerEscortExperiment: true,
         scoutHoldExperiment: false, squadPairExperiment: false, secondaryObjectiveExperiment: false,
-        healerUsefulClosingExperiment: false, supportLockedEngagementExperiment: false });
+        healerUsefulClosingExperiment: false, supportLockedEngagementExperiment: false };
+    for (const [name, value] of Object.entries(expected)) assert.equal(configuration[name], value, name);
 });
 
 test('production adapter nominates the unique existing shape without mutating membership or issuing commands', () => {

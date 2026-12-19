@@ -85,8 +85,10 @@ for(const healersStay of [false,true])test(`provider/cache retains the seeded ${
         assert.equal(b.routeDiagnostic.reportedOps,b.requests.length*100);
         assert(b.facts.centreNeutral);assert.equal(new Set(b.positions.map(p=>`${p.x},${p.y}`)).size,14);
     }
-    assert.deepEqual(now.frames.map(f=>f.requests.length),healersStay?[4,0,0,0,0,0,0]:[4,0,0,0,0,4,0]);
-    assert.deepEqual(now.frames.map(f=>f.routeDiagnostic.cacheHits),healersStay?[0,4,4,0,0,0,0]:[0,4,4,4,4,0,0]);
+    // The occupied next steps invalidate the seeded cache. Each active
+    // observation spends the existing refresh budget without a new route.
+    assert.deepEqual(now.frames.map(f=>f.requests.length),healersStay?[4,4,4,0,0,0,0]:[4,4,4,4,4,4,4]);
+    assert.deepEqual(now.frames.map(f=>f.routeDiagnostic.cacheHits),[0,0,0,0,0,0,0]);
     assert.equal(now.frames.at(-1).reason,healersStay?'defence-unavailable':'no-displacement');
     assert.equal(now.frames[0].routeDiagnostic.excludedCandidates.geometry,5);
 });

@@ -114,7 +114,10 @@ for(const rc of [-11,undefined,0])test(`failed/unknown/non-displaced lower-ID wi
         assert.deepEqual(selected.map(s=>s.actors.length),[3,2,2,1,1,1,1,0]);
     }
     assert.equal(selected.at(-1).reason,'no-displacement');assert.equal(selected.at(-1).tick,8);
-    assert.equal(w.state.selection.startedAt,1);assert.equal(w.searchRequests.length,8);
+    assert.equal(w.state.selection.startedAt,1);
+    // Occupied cached next cells trigger the bounded refresh in each observation.
+    for(const {tick} of selected)assert.equal(w.searchRequests.filter(r=>r.tick===tick).length,4);
+    assert.equal(w.searchRequests.length,selected.length*4);
     outputs.push(w.myCreeps.map(c=>({id:c.id,...point(c)})));
     }
     assert.deepEqual(outputs[0].filter(c=>['medic','bow1','bow2','guardR2'].includes(c.id)),

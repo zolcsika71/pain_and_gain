@@ -6,10 +6,11 @@ import {world, ids, cell, range, parts, transforms, groupMoves} from '../fixture
 
 import fs from 'node:fs';
 import {registerHooks} from 'node:module';
-const source = fs.readFileSync(new URL('../../src/strategy/flag-raid-contest.js', import.meta.url), 'utf8');
+const source = fs.readFileSync(new URL('../../src/strategy/flag-raid-contest.js', import.meta.url), 'utf8')
+    .replace("from './supported-contest.js'", `from ${JSON.stringify(new URL('../../src/strategy/supported-contest.js', import.meta.url).href)}`);
 const before = new URL('../fixtures/group-before-staging.js', import.meta.url).href;
 const current = new URL('../../src/strategy/group-travel-detour.js', import.meta.url).href;
-const oldContest = source.replace(source.split('\n')[0],
+const oldContest = source.replace("import {planGroupTravelDetour, groupDetourLimits, supportedGroupStep} from './group-travel-detour.js';",
     `import {planBeforeStaging as planGroupTravelDetour} from ${JSON.stringify(before)};
 import {groupDetourLimits,supportedGroupStep} from ${JSON.stringify(current)};`);
 registerHooks({resolve(s,c,next){

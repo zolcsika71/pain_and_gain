@@ -15,6 +15,10 @@ async function instrument(source,url){
         const from=`from './${name}.js'`;assert.equal(source.split(from).length,2);
         source=source.replace(from,`from '${new URL(`${name}.js`,url).href}'`);
     }
+    for(const name of ['opening-melee-cohort','concentrated-assault','group-travel-detour']){
+        const from=`from './${name}.js'`;assert.equal(source.split(from).length,2);
+        source=source.replace(from,`from '${new URL(`${name}.js`,url).href}'`);
+    }
     const probe=`export const probe={has:0,get:0,set:0,allocations:0,bytes:0};
 class Map extends globalThis.Map {
  has(k){if(typeof k==='number')probe.has++;return super.has(k);}

@@ -1,8 +1,11 @@
 // Exact inverse of the staging integration, for retained historical policy controls only.
-import fs from 'node:fs';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-let source=fs.readFileSync(new URL('../../src/strategy/group-travel-detour.js',import.meta.url),'utf8');
+import {execFileSync} from 'node:child_process';
+// Historical reconstruction input is immutable; current policy is tested separately.
+let source=execFileSync('git',['show','ecf4b1bbfef878ec68691cd706c2e8d03ebaffec:src/strategy/group-travel-detour.js'],
+    {cwd:new URL('../../',import.meta.url),encoding:'utf8'});
+assert.equal(createHash('sha256').update(source).digest('hex'),'bd208a0e808d2cfb0cf7c42a9b4d3a195cc26195e063ac2e47cae198d9c2128c');
 // Undo the current threat-preparation optimization before all older inverses.
 const threatPreparationHunks = [
     [

@@ -1,3 +1,4 @@
+import { nominalHealingAmount, selectHealingDecision } from './healing.js';
 import { hasFunctioningPart } from './body.js';
 import { nearestTarget } from './targets.js';
 
@@ -159,7 +160,7 @@ function rangedRetreat(creep, target, enemies, spacing, friends) {
     return preferred ?? escape;
 }
 
-function healerRetreat(creep, enemies, friends, spacing) {
+function healerRetreat(creep, enemies, friends, spacing, accepts = null) {
     // Exclude hybrids even when their nominal weapon parts are now destroyed.
     if (friends.length > 14 || enemies.length > 14 ||
         [creep, ...friends, ...enemies].some(c => c.body.length > 50) ||
@@ -182,7 +183,483 @@ function healerRetreat(creep, enemies, friends, spacing) {
         injured.every(c => distance(p, c) <= (distance(creep, c) <= 1 ? 1 : rangedHealRange)) &&
         supportedWeapons.every(c => distance(p, c) <= rangedHealRange) &&
         allies.some(c => distance(p, c) <= rangedHealRange &&
-            (c.hits < c.hitsMax || hasFunctioningPart(c, 'attack') || hasFunctioningPart(c, 'ranged_attack'))));
+            (c.hits < c.hitsMax || hasFunctioningPart(c, 'attack') || hasFunctioningPart(c, 'ranged_attack'))) &&
+        (!accepts || accepts(p)));
+}
+
+const retreatSupportRange = (a, b) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
+const canSupportWithMovement = creep => creep.my && creep.exists !== false && creep.hits > 0 && creep.fatigue === 0 &&
+    hasFunctioningPart(creep, 'heal') && hasFunctioningPart(creep, 'move') &&
+    !creep.body.some(part => part.type === 'attack' || part.type === 'ranged_attack');
+const injuredRanged = creep => creep.my && creep.exists !== false && creep.hits > 0 &&
+    creep.hits < creep.hitsMax && hasFunctioningPart(creep, 'ranged_attack');
+const restoresContact = (healer, step, allies) => allies.some(ally =>
+    retreatSupportRange(healer, ally) > rangedHealRange && retreatSupportRange(step, ally) <= rangedHealRange);
+const cellKey = ({ x, y }) => `${x},${y}`;
+
+const recoveryMissLimit = 2;
+const sameCell = (a, b) => a.x === b.x && a.y === b.y;
+
+export function observeHealerRecovery(friends, { tick, history }) {
+    if (!history.size) return null;
+    const observed = new Map();
+    if (Number.isSafeInteger(tick)) {
+        const byId = new Map(friends.map(creep => [creep.id, creep]));
+        for (const [id, attempt] of history) {
+            const healer = byId.get(id);
+            const ally = byId.get(attempt.ally.id);
+            if (tick !== attempt.tick + 1 || !healer || !canSupportWithMovement(healer) ||
+                !sameCell(healer, attempt.origin) || !ally?.my || ally.exists === false ||
+                ally.hits <= 0 || ally.hits >= ally.hitsMax || !sameCell(ally, attempt.ally)) continue;
+            if (attempt.cell !== null) {
+                attempt.misses = Math.min(recoveryMissLimit, attempt.misses + 1);
+                if (attempt.misses === recoveryMissLimit) attempt.stalledCells.add(attempt.cell);
+            }
+            observed.set(id, attempt);
+        }
+    }
+    // Only qualifying commands from this invocation can seed the next one.
+    history.clear();
+    return observed;
+}
+
+export function rememberHealerRecovery({ tick, history }, id, origin, step, ally, previous, accepted) {
+    if (!Number.isSafeInteger(tick)) return;
+    const sameObjective = previous?.ally.id === ally.id && sameCell(previous.ally, ally);
+    if (!accepted && !(sameObjective && previous.stalledCells.size)) return;
+    const cell = accepted ? cellKey(step) : null;
+    history.set(id, { tick, origin, cell, ally: { id: ally.id, x: ally.x, y: ally.y },
+        misses: accepted && sameObjective && previous.cell === cell ? previous.misses : 0,
+        stalledCells: sameObjective ? previous.stalledCells : new Set() });
+}
+
+const flagMissLimit = 3;
+const canRecoverFlag = creep => creep.hits === creep.hitsMax &&
+    canSupportWithMovement(creep) && typeof creep.move === 'function';
+const isNeutralFlag = flag => typeof flag?.id === 'string' && flag.my === undefined && flag.exists !== false;
+const sameFlag = (a, b) => a.id === b.id && sameCell(a, b);
+
+export function neutralFlagApproach(healer, plan, method, flags) {
+    const flag = plan.target;
+    return method === 'moveTo' && plan.reason === 'flag-fallback' && plan.targetKind === 'score-flag' &&
+        isNeutralFlag(flag) && flags?.includes(flag) && canRecoverFlag(healer) && !sameCell(healer, flag) ? flag : null;
+}
+
+export function observeFlagRecovery(friends, { tick, flagHistory }, flags) {
+    if (!flagHistory?.size) return null;
+    const observed = new Map();
+    const byId = new Map(friends.map(creep => [creep.id, creep]));
+    for (const [id, attempt] of flagHistory) {
+        const healer = byId.get(id);
+        if (tick !== attempt.tick + 1 || !healer || !canRecoverFlag(healer) ||
+            !sameCell(healer, attempt.origin) || !flags?.some(flag =>
+                isNeutralFlag(flag) && sameFlag(flag, attempt.flag))) continue;
+        if (attempt.accepted && !attempt.probed) attempt.misses = Math.min(flagMissLimit, attempt.misses + 1);
+        observed.set(id, attempt);
+    }
+    flagHistory.clear();
+    return observed;
+}
+
+export function rememberFlagRecovery({ tick, flagHistory }, id, origin, flag, previous, accepted, probed) {
+    if (!Number.isSafeInteger(tick)) return;
+    const prior = previous && sameFlag(previous.flag, flag) ? previous : null;
+    if (!accepted && !probed && !prior?.probed) return;
+    flagHistory.set(id, { tick, origin, flag: { id: flag.id, x: flag.x, y: flag.y },
+        accepted: accepted && !probed, misses: prior?.misses ?? 0, probed: probed || prior?.probed === true });
+}
+
+const readyForFlagProbe = attempt => attempt.misses === flagMissLimit && !attempt.probed;
+
+export function hasFlagRecovery(observed) {
+    return observed ? [...observed.values()].some(readyForFlagProbe) : false;
+}
+
+export function recoverNeutralFlagSteps(friends, enemies, plans, spacing, observed, excluded, pairedMoves) {
+    if (!Array.isArray(spacing.creeps) || spacing.creeps.length > 28) return;
+    const reserved = new Set(spacing.reserved);
+    for (const { plan, method } of plans.values()) {
+        if (plan.target && (method === 'move' ||
+            ['ranged-melee-retreat', 'healer-pressure-retreat'].includes(plan.reason))) reserved.add(cellKey(plan.target));
+    }
+    for (const { target } of pairedMoves?.values() ?? []) {
+        if (target) reserved.add(cellKey(target));
+    }
+    const probe = { ...spacing, reserved };
+    const living = spacing.creeps.filter(creep => creep.exists !== false && creep.hits > 0);
+    const foes = enemies.filter(creep => creep.exists !== false && creep.hits > 0 && !creep.my);
+    const armed = creep => hasFunctioningPart(creep, 'attack') || hasFunctioningPart(creep, 'ranged_attack');
+    const threatened = point => foes.some(enemy => {
+        const distance = retreatSupportRange(point, enemy);
+        return (distance <= 1 && hasFunctioningPart(enemy, 'attack')) ||
+            (distance <= 3 && hasFunctioningPart(enemy, 'ranged_attack'));
+    });
+    const byId = new Map(friends.map(healer => [healer.id, healer]));
+    for (const id of [...observed.keys()].sort()) {
+        const history = observed.get(id);
+        const record = plans.get(id);
+        if (!readyForFlagProbe(history) || !record || excluded.has(id)) continue;
+        const healer = byId.get(id);
+        const flag = neutralFlagApproach(healer, record.plan, record.method, spacing.flags);
+        if (!flag || !sameFlag(flag, history.flag) || threatened(healer) ||
+            living.some(creep => sameCell(creep, flag))) continue;
+        const supported = friends.filter(ally => ally !== healer && ally.hits > 0 && ally.exists !== false &&
+            retreatSupportRange(healer, ally) <= rangedHealRange && (ally.hits < ally.hitsMax || armed(ally)));
+        const distance = retreatSupportRange(healer, flag);
+        let step = null, congestion = Infinity;
+        localRetreatStep(healer, foes, probe, point => {
+            if (retreatSupportRange(point, flag) >= distance || threatened(point) ||
+                supported.some(ally => retreatSupportRange(point, ally) >
+                    (ally.hits < ally.hitsMax && retreatSupportRange(healer, ally) <= 1 ? 1 : rangedHealRange))) return false;
+            const neighbours = living.filter(creep => creep !== healer && retreatSupportRange(point, creep) <= 1).length;
+            if (neighbours < congestion) {
+                step = point;
+                congestion = neighbours;
+            }
+            return false;
+        });
+        if (!step) continue;
+        reserved.add(cellKey(step));
+        plans.set(id, { ...record, method: 'move', stalledFlag: flag, plan: { ...record.plan, target: step,
+            targetKind: 'position', reason: 'healer-neutral-flag-stall-step' } });
+    }
+}
+
+const hasRecoverySquad = friends => friends.filter(creep => creep.my && creep.exists !== false && creep.hits > 0 &&
+    creep.body.some(part => part.type === 'heal') &&
+    !creep.body.some(part => part.type === 'attack' || part.type === 'ranged_attack')).length >= 3;
+
+export function mayNeedRetreatSupport(friends, enemies) {
+    if (hasRecoverySquad(friends) && friends.some(ally => ally.my && ally.hits > 0 && ally.hits < ally.hitsMax)) return true;
+    // Two healers can also compete once a ranged retreat is observed, even
+    // if no ranged actor will retreat again this tick.
+    const recovering = friends.filter(healer => canSupportWithMovement(healer) &&
+        friends.some(ally => retreatSupportRange(healer, ally) === rangedHealRange + 1 && injuredRanged(ally)));
+    if (recovering.length > 1) return true;
+    return enemies.some(enemy => !enemy.my && enemy.hits > 0 && hasFunctioningPart(enemy, 'attack') &&
+        friends.some(ally => ally.my && ally.hits > 0 && ally.hits < ally.hitsMax &&
+            retreatSupportRange(ally, enemy) <= 1 && hasFunctioningPart(ally, 'ranged_attack') &&
+            friends.some(healer => retreatSupportRange(healer, ally) <= rangedHealRange && canSupportWithMovement(healer))));
+}
+
+// Unit-capacity flow assigns each healer one destination and credits each
+// injured ally at most once. Residual paths can move several earlier choices;
+// no roster permutation or cross-tick movement assumption is needed.
+function assignRecovery(recoveries, injuries, escapes, covered, stationaryHealing) {
+    const graph = [[], []], source = 0, sink = 1;
+    const node = () => {
+        graph.push([]);
+        return graph.length - 1;
+    };
+    const edge = (from, to, cost = 0) => {
+        const forward = { to, cost, capacity: 1, reverse: graph[to].length };
+        graph[from].push(forward);
+        graph[to].push({ to: from, cost: -cost, capacity: 0, reverse: graph[from].length - 1 });
+        return forward;
+    };
+    const targets = new Map(injuries.map(ally => {
+        const target = node();
+        if (!stationaryHealing.has(ally.id)) edge(target, sink);
+        return [ally.id, target];
+    }));
+    const cells = new Map();
+    // Credit shared cells only when their prospective healers agree on the
+    // ordinary healing target. Different capacities retain conservative fallbacks.
+    const preferred = new Map();
+    let avoidableStall = false;
+    for (const { options, observed } of recoveries) {
+        const freshCell = observed?.stalledCells.size && options.some(option =>
+            option.recoveryTarget?.id === observed.ally.id && !observed.stalledCells.has(cellKey(option.point)));
+        for (const option of options) {
+            const key = cellKey(option.point);
+            if (!preferred.has(key)) preferred.set(key, new Set());
+            preferred.get(key).add(option.healing?.target.id);
+            option.stalled = freshCell && option.recoveryTarget?.id === observed.ally.id && observed.stalledCells.has(key);
+            avoidableStall ||= option.stalled;
+        }
+    }
+    // Contacts and new recipients still outrank a stalled-cell preference,
+    // which in turn outranks the cost of changing otherwise equivalent plans.
+    const changeBound = 2 * recoveries.length;
+    const stalledCost = avoidableStall ? changeBound + 1 : 0;
+    const progressReward = recoveries.length * stalledCost + changeBound + 1;
+    const reward = (injuries.length + 1) * progressReward;
+    for (const recovery of recoveries) {
+        const healer = node();
+        edge(source, healer);
+        // An opaque original moveTo remains available as an uncredited fallback.
+        const fallback = edge(healer, sink);
+        for (const option of recovery.options) {
+            const key = cellKey(option.point);
+            if (!cells.has(key)) {
+                const input = node(), output = node();
+                edge(input, output);
+                edge(output, sink);
+                for (const ally of injuries) {
+                    const escape = escapes.get(ally.id) ?? ally;
+                    if (preferred.get(key).size === 1 && preferred.get(key).has(ally.id) &&
+                        retreatSupportRange(option.point, ally) <= rangedHealRange &&
+                        retreatSupportRange(option.point, escape) <= rangedHealRange) {
+                        edge(output, targets.get(ally.id), -reward - (covered.has(ally.id) ? 0 : progressReward));
+                    }
+                }
+                cells.set(key, input);
+            }
+            option.edge = edge(healer, cells.get(key),
+                (option.original ? 0 : option.hold ? 1 : 2) + (option.stalled ? stalledCost : 0));
+        }
+        // A known original destination must keep its capacity even when it
+        // earns no support. This prevents a reassignment stealing its fallback.
+        if (recovery.options.some(option => option.original)) fallback.capacity = 0;
+    }
+    for (let flow = 0; flow < recoveries.length; flow++) {
+        const distance = Array(graph.length).fill(Infinity), previous = Array(graph.length);
+        distance[source] = 0;
+        // Bellman-Ford handles negative support rewards and reverse edges.
+        // <=14 augmentations, <=282 nodes, and only eight local steps/healer.
+        for (let pass = 1; pass < graph.length; pass++) {
+            let changed = false;
+            for (let from = 0; from < graph.length; from++) {
+                for (const candidate of graph[from]) {
+                    if (!candidate.capacity || distance[from] + candidate.cost >= distance[candidate.to]) continue;
+                    distance[candidate.to] = distance[from] + candidate.cost;
+                    previous[candidate.to] = { from, edge: candidate };
+                    changed = true;
+                }
+            }
+            if (!changed) break;
+        }
+        if (!previous[sink]) return false;
+        for (let to = sink; to !== source;) {
+            const selected = previous[to];
+            selected.edge.capacity--;
+            graph[to][selected.edge.reverse].capacity++;
+            to = selected.from;
+        }
+    }
+    return true;
+}
+
+function addStationaryHealing(totals, healer, action) {
+    if (!action) return;
+    const id = action.target.id;
+    totals.set(id, (totals.get(id) ?? 0) + nominalHealingAmount(healer, action));
+}
+
+const assignedRecovery = options => options.find(option => option.edge.capacity === 0);
+
+function uncoveredRecoveryHealing(recoveries, stationaryHealing) {
+    const staying = new Map(stationaryHealing);
+    for (const recovery of recoveries) {
+        const option = assignedRecovery(recovery.options);
+        if (option?.hold) addStationaryHealing(staying, recovery.healer, option.healing);
+    }
+    return recoveries.filter(recovery => {
+        const option = assignedRecovery(recovery.options);
+        const current = recovery.originalHealing;
+        return option?.diverts && (staying.get(current.target.id) ?? 0) < nominalHealingAmount(recovery.healer, current);
+    });
+}
+
+function coordinateSquadRecovery(friends, enemies, plans, spacing, excluded) {
+    if (!hasRecoverySquad(friends)) return false;
+    if (friends.length > 14 || enemies.length > 14 || !Array.isArray(spacing.creeps) || spacing.creeps.length > 28) return false;
+    const injuries = friends.filter(ally => ally.my && ally.exists !== false && ally.hits > 0 && ally.hits < ally.hitsMax)
+        .sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+    const escapes = new Map(injuries.filter(ally => plans.get(ally.id)?.plan.reason === 'ranged-melee-retreat')
+        .map(ally => [ally.id, plans.get(ally.id).plan.target]));
+    const foes = enemies.filter(enemy => !enemy.my && enemy.exists !== false && enemy.hits > 0);
+    const melee = foes.filter(enemy => hasFunctioningPart(enemy, 'attack'));
+    const ranged = foes.filter(enemy => hasFunctioningPart(enemy, 'ranged_attack'));
+    const ordinaryReasons = ['healer-pressure-retreat', 'injured-ally-approach', 'injured-ally-in-range',
+        'flag-fallback', 'no-movement-objective', 'healer-useful-close'];
+    const recoveries = friends.filter(healer => !excluded.has(healer.id) && canSupportWithMovement(healer) &&
+        ordinaryReasons.includes(plans.get(healer.id)?.plan.reason) &&
+        // Existing priority travel to other injured roles retains ownership.
+        (plans.get(healer.id).plan.reason !== 'injured-ally-approach' ||
+            injuredRanged(plans.get(healer.id).plan.target)) &&
+        injuries.some(ally => ally !== healer && retreatSupportRange(healer, ally) <= rangedHealRange + 1))
+        .sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
+        .map(healer => ({ healer, record: plans.get(healer.id), options: [],
+            observed: spacing.healerRecoveryMisses?.get(healer.id) }));
+    if (!recoveries.length) return false;
+    const probe = { ...spacing, reserved: new Set(spacing.reserved) };
+    for (const { record } of recoveries) {
+        if (record.plan.reason === 'healer-pressure-retreat' && !spacing.fixedReserved?.has(cellKey(record.plan.target)))
+            probe.reserved.delete(cellKey(record.plan.target));
+    }
+    for (const recovery of recoveries) {
+        const { healer, record, options } = recovery;
+        const pressure = record.plan.reason === 'healer-pressure-retreat';
+        const original = !record.plan.target ? healer : pressure || record.method === 'move' ? record.plan.target : null;
+        if (original) options.push({ point: original, original: true, hold: !record.plan.target });
+        const nearbyRetreats = injuries.filter(ally => escapes.has(ally.id) && retreatSupportRange(healer, ally) <= rangedHealRange);
+        const protectedFriends = friends.filter(ally => ally !== healer && ally.my && ally.exists !== false && ally.hits > 0 &&
+            retreatSupportRange(healer, ally) <= rangedHealRange &&
+            (ally.hits < ally.hitsMax || hasFunctioningPart(ally, 'attack') || hasFunctioningPart(ally, 'ranged_attack')));
+        const accepts = point => protectedFriends.every(ally => retreatSupportRange(point, ally) <=
+            (ally.hits < ally.hitsMax && retreatSupportRange(healer, ally) <= 1 ? 1 : rangedHealRange)) &&
+            nearbyRetreats.every(ally => retreatSupportRange(point, escapes.get(ally.id)) <= rangedHealRange) &&
+            !melee.some(enemy => retreatSupportRange(point, enemy) <= 1 && (!original || retreatSupportRange(original, enemy) > 1)) &&
+            !ranged.some(enemy => retreatSupportRange(point, enemy) <= 3 && (!original || retreatSupportRange(original, enemy) > 3));
+        if (!pressure && accepts(healer) && !options.some(option => option.hold)) options.push({ point: healer, hold: true });
+        if (typeof healer.move === 'function') {
+            const collect = point => {
+                if (accepts(point) && !options.some(option => cellKey(option.point) === cellKey(point))) options.push({ point });
+                return false;
+            };
+            if (pressure) healerRetreat(healer, foes, friends, probe, collect);
+            else localRetreatStep(healer, foes, probe, collect);
+        }
+    }
+    const observedHealing = new Map(friends.map(healer => [healer.id, selectHealingDecision(healer, injuries).action]));
+    const covered = new Set([...observedHealing.values()].map(action => action?.target.id));
+    for (const recovery of recoveries) {
+        const { healer, record, options } = recovery;
+        const current = observedHealing.get(healer.id);
+        recovery.originalHealing = current;
+        for (const option of options) {
+            const { point } = option;
+            const projected = { id: healer.id, my: healer.my, hits: healer.hits, hitsMax: healer.hitsMax,
+                body: healer.body, x: point.x, y: point.y,
+                getRangeTo(ally) { return retreatSupportRange(this, ally); } };
+            const action = selectHealingDecision(projected, injuries).action;
+            option.healing = action;
+            // An ordinary hold may retain range yet redirect to a healthier
+            // ally after a discretionary step. Compare relative health
+            // without changing the existing action selector.
+            option.diverts = !option.original && record.plan.reason === 'injured-ally-in-range' &&
+                current && current.target !== healer && action &&
+                action.target.hits * current.target.hitsMax > current.target.hits * action.target.hitsMax;
+            if (spacing.healerRecovery && !option.original && !option.hold &&
+                record.plan.reason !== 'healer-pressure-retreat' && action &&
+                retreatSupportRange(healer, action.target) > rangedHealRange) option.recoveryTarget = action.target;
+        }
+    }
+    const participating = new Set(recoveries.map(({ healer }) => healer.id));
+    const stationaryHealing = new Map();
+    for (const healer of friends) {
+        if (participating.has(healer.id) ||
+            !(healer.fatigue > 0 || !hasFunctioningPart(healer, 'move') || plans.get(healer.id)?.plan.target === null)) continue;
+        addStationaryHealing(stationaryHealing, healer, observedHealing.get(healer.id));
+    }
+    if (!assignRecovery(recoveries, injuries, escapes, covered, stationaryHealing)) return false;
+    const uncovered = uncoveredRecoveryHealing(recoveries, stationaryHealing);
+    if (uncovered.length) {
+        // Keep simultaneous handoffs only when the replacement already
+        // reaches and selects the ally from a hold. Reuse the same legal cells
+        // for one bounded replan. If it opens another gap, keep the originals.
+        for (const recovery of uncovered) recovery.options = recovery.options.filter(option => !option.diverts);
+        if (!assignRecovery(recoveries, injuries, escapes, covered, stationaryHealing) ||
+            uncoveredRecoveryHealing(recoveries, stationaryHealing).length) return true;
+    }
+    for (const { healer, record, options } of recoveries) {
+        const selected = assignedRecovery(options);
+        if (!selected || selected.original) continue;
+        const step = selected.hold ? null : selected.point;
+        if (step) spacing.reserved.add(cellKey(step));
+        const pressure = record.plan.reason === 'healer-pressure-retreat';
+        const method = !step ? null : pressure ? record.method : 'move';
+        const reason = pressure ? record.plan.reason : step ? 'healer-retreat-support-step' : 'healer-retreat-support-hold';
+        plans.set(healer.id, { ...record, method, recoveryTarget: selected.recoveryTarget,
+            plan: { ...record.plan, target: step, targetKind: step ? 'position' : null, outcome: step ? 'selected' : 'hold',
+                reason } });
+    }
+    return true;
+}
+
+function yieldObservedRecovery(friends, foes, plans, spacing, excluded, ranged) {
+    const allies = friends.filter(ally => injuredRanged(ally) && plans.get(ally.id)?.plan.reason !== 'ranged-melee-retreat');
+    const healers = friends.filter(healer => !excluded.has(healer.id) && canSupportWithMovement(healer) &&
+        allies.some(ally => retreatSupportRange(healer, ally) === rangedHealRange + 1));
+    if (healers.length < 2) return;
+    for (const healer of healers) {
+        const owner = plans.get(healer.id);
+        if (owner?.plan.reason !== 'healer-pressure-retreat') continue;
+        const shared = owner.plan.target;
+        if (!restoresContact(healer, shared, allies)) continue;
+        const alternative = healerRetreat(healer, foes, friends, spacing, p => restoresContact(healer, p, allies) &&
+            !ranged.some(enemy => retreatSupportRange(p, enemy) <= 3 && retreatSupportRange(shared, enemy) > 3));
+        if (!alternative) continue;
+
+        // The current reservation is released only for this check. On a
+        // transfer it remains reserved for the new owner, alongside the alternate.
+        const probe = { ...spacing, reserved: new Set(spacing.reserved) };
+        probe.reserved.delete(cellKey(shared));
+        for (const peer of healers) {
+            const record = plans.get(peer.id);
+            if (peer === healer || record?.plan.reason !== 'injured-ally-approach') continue;
+            const steps = [];
+            healerRetreat(peer, foes, friends, probe, p => {
+                if (restoresContact(peer, p, allies) && ranged.every(enemy => retreatSupportRange(p, enemy) > 3)) steps.push(p);
+                return false;
+            });
+            if (steps.length !== 1 || cellKey(steps[0]) !== cellKey(shared)) continue;
+            spacing.reserved.add(cellKey(alternative));
+            plans.set(healer.id, { ...owner, plan: { ...owner.plan, target: alternative } });
+            plans.set(peer.id, { ...record, plan: { ...record.plan, target: shared,
+                targetKind: 'position', reason: 'healer-pressure-retreat' } });
+            break;
+        }
+    }
+}
+
+export function preserveRetreatHealing(friends, enemies, plans, spacing, excluded) {
+    if (coordinateSquadRecovery(friends, enemies, plans, spacing, excluded)) return;
+    const retreats = friends.filter(ally => ally.hits > 0 && ally.hits < ally.hitsMax &&
+        plans.get(ally.id)?.plan.reason === 'ranged-melee-retreat');
+    const foes = enemies.filter(enemy => !enemy.my && enemy.exists !== false && enemy.hits > 0);
+    const ranged = foes.filter(enemy => hasFunctioningPart(enemy, 'ranged_attack'));
+    yieldObservedRecovery(friends, foes, plans, spacing, excluded, ranged);
+    if (!retreats.length) return;
+    const melee = foes.filter(enemy => hasFunctioningPart(enemy, 'attack'));
+    const ordinaryReasons = ['healer-pressure-retreat', 'injured-ally-approach', 'injured-ally-in-range',
+        'flag-fallback', 'no-movement-objective', 'healer-useful-close'];
+    const recoveries = [];
+    for (const healer of friends) {
+        const record = plans.get(healer.id);
+        if (!record || excluded.has(healer.id) || !ordinaryReasons.includes(record.plan.reason) ||
+            !canSupportWithMovement(healer)) continue;
+        const allies = retreats.filter(ally => retreatSupportRange(healer, ally) <= rangedHealRange);
+        if (!allies.length) continue;
+        const escapes = allies.map(ally => plans.get(ally.id).plan.target);
+        const { plan } = record;
+        const keepsContact = p => escapes.every(escape => retreatSupportRange(p, escape) <= rangedHealRange);
+        const pressure = plan.reason === 'healer-pressure-retreat';
+        // A distant moveTo goal does not identify a safe first step. In that case
+        // only a threat-free replacement is provably no worse than the unknown step.
+        const original = !plan.target ? healer : pressure || record.method === 'move' ? plan.target : null;
+        if (original ? keepsContact(original) : escapes.every(p => retreatSupportRange(healer, p) < rangedHealRange)) continue;
+        const noWorse = p => !melee.some(enemy => retreatSupportRange(p, enemy) <= 1 &&
+            (!original || retreatSupportRange(original, enemy) > 1)) &&
+            !ranged.some(enemy => retreatSupportRange(p, enemy) <= 3 &&
+                (!original || retreatSupportRange(original, enemy) > 3));
+        const accepts = p => keepsContact(p) && allies.every(ally => retreatSupportRange(p, ally) <= rangedHealRange) && noWorse(p);
+        const hold = !pressure && accepts(healer);
+        const steps = [];
+        if (!hold && typeof healer.move === 'function') {
+            // Keep the existing neighbour order while collecting every safe
+            // option in one scan, before any healer claims a recovery square.
+            const collect = p => {
+                if (accepts(p)) steps.push(p);
+                return false;
+            };
+            if (pressure) healerRetreat(healer, foes, friends, spacing, collect);
+            else localRetreatStep(healer, foes, spacing, collect);
+        }
+        if (hold || steps.length) recoveries.push({ healer, record, hold, steps });
+    }
+    // A healer with only one qualifying step takes precedence over healers
+    // that can keep contact through another square. Ties keep roster order.
+    recoveries.sort((a, b) => Number(b.steps.length === 1) - Number(a.steps.length === 1));
+    for (const { healer, record, hold, steps } of recoveries) {
+        const step = steps.find(p => !spacing.reserved.has(`${p.x},${p.y}`)) ?? null;
+        if (!hold && !step) continue;
+        if (step) spacing.reserved.add(`${step.x},${step.y}`);
+        plans.set(healer.id, { ...record, method: step ? 'move' : null, plan: { ...record.plan,
+            target: step, targetKind: step ? 'position' : null, outcome: step ? 'selected' : 'hold',
+            reason: step ? 'healer-retreat-support-step' : 'healer-retreat-support-hold' } });
+    }
 }
 
 // The caller enables holding only for the unassigned first-flag fallback.
