@@ -59,7 +59,9 @@ for(const schema of [1,2])test(`M2d schema ${schema}: optional absent map, exact
         tx.setProperty({owner,pointer:'/ordinalProbe',ordinal:9223372036854775807n,value:null});
         tx.insertEntity({kind:'retired',key:recordKey({collection:'score',replayId,fingerprint:'f'.repeat(64)}),ordinal:9007199254740993n});
     }));
-    // SQL only injects a valid optional projection absent from the fixed golden input.
+    // Associate the map without creating its file: score-only analysis must
+    // validate the replay association without opening the optional map.
+    corrupt(f,'UPDATE replays SET map_id=? WHERE key=?',[mapId,replayId]);
     corrupt(f,'UPDATE records SET map_id=? WHERE key=?',[mapId,owner.key]);
     corrupt(f,"UPDATE properties SET value=? WHERE owner_key=? AND pointer='/mapId'",[JSON.stringify(mapId),owner.key]);
     const before=inventory(f.root);const report=await analyzeFixtureScoreReplay(f.options);
@@ -93,7 +95,7 @@ test('M2d v2 API and actual CLI stay SQLite-free and match the frozen oracle',as
     fs.mkdirSync(path.join(root,'replay_logs'));for(const [p,b]of Object.entries(f.data.files))fs.writeFileSync(path.join(root,'replay_logs',p),b);
     fs.writeFileSync(path.join(root,'replay_logs/manifest.json'),JSON.stringify(f.data.manifest));fs.cpSync(new URL('../../tools/',import.meta.url),path.join(root,'tools'),{recursive:true});fs.writeFileSync(path.join(root,'package.json'),'{"type":"module"}');
     const deny='data:text/javascript,'+encodeURIComponent("import {registerHooks} from 'node:module';registerHooks({resolve(s,c,n){if(s==='node:sqlite')throw Error('SQLITE_FORBIDDEN');return n(s,c)}})");
-    for(const reportMode of ['full','compact']){const p=evidence.captureSpawnSync(process.execPath,['--import',deny,path.join(root,'tools/replay-analysis.js'),replayId,'--score',...f.options.scoreFingerprints,...(reportMode==='full'?['--full-detail']:[])],{encoding:'utf8',timeout:15000,maxBuffer:16*1048576});assert.equal(p.status,0,p.stderr);assert.deepEqual(JSON.parse(p.stdout),golden.scenarios.scale.reports[reportMode]);}
+    for(const reportMode of ['full','compact']){const p=evidence.captureSpawnSync(process.execPath,['--import',deny,path.join(root,'tools/replay-analysis.js'),replayId,'--score',...f.options.scoreFingerprints,...(reportMode==='full'?['--full-detail']:[])],{encoding:'utf8',timeout:15000,maxBuffer:16*1048576});const expected=golden.scenarios.scale.reports[reportMode];assert.equal(p.status,Number(expected.summary.fail>0),p.stderr);assert.deepEqual(JSON.parse(p.stdout),expected);}
 });
 
 for(const schema of [1,2])test(`M2d schema ${schema}: callback/analysis faults and concurrent committed retirement`,async()=>{

@@ -112,7 +112,7 @@ for (const mode of reportModes) test(`frozen inputs: unrelated ${mode} report mu
 
 // Static integration checks only: do not import database-backed entry points.
 for (const file of ['../fixtures/replay-score-analysis-m2d-store.js',
-    '../fixtures/replay-score-analysis-m2d-worker.js', './replay-score-analysis-fixture.test.js',
+    './replay-score-analysis-fixture.test.js',
     './replay-score-contract-v2.test.js']) {
     test(`frozen inputs: ${file} uses shared pre-import validation`, () => {
         const source = fs.readFileSync(new URL(file, import.meta.url), 'utf8');
@@ -121,3 +121,9 @@ for (const file of ['../fixtures/replay-score-analysis-m2d-store.js',
         assert.doesNotMatch(source, /JSON\.parse\(fs\.readFileSync\(new URL\([^\n]*m2d-(?:compat-)?oracle/);
     });
 }
+
+test('frozen inputs: the resource worker shares the fixture store’s validated scale oracle', () => {
+    const source = fs.readFileSync(new URL('../fixtures/replay-score-analysis-m2d-worker.js', import.meta.url), 'utf8');
+    assert.match(source, /import \{[^}]*frozenScale[^}]*\} from '\.\/replay-score-analysis-m2d-store\.js'/);
+    assert.doesNotMatch(source, /loadFrozenInputs|m2d-(?:compat-)?oracle\.json|m2d-recipe\.js/);
+});

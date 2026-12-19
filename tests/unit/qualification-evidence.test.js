@@ -133,11 +133,32 @@ test('storage watchdog kills TERM-resistant groups while runner event loop is bl
  assert.match(g.state().failure,/stale|monitor/);
 });
 
-test('nested evidence receipt failure propagates even when producer catches the exception',async()=>{
+test('nested evidence receipt failure propagates even when producer catches the exception',async t=>{
  const r=storageRun(),g=await createStorageGuard(r,tinyPolicy,{sample:safeSample});
  try{
   const code=script(`const file=path.join(process.env.PAIN_GAIN_QUALIFICATION_RUN,'receipts','duplicate.json');e.writeJSON(file,{first:true});try{e.writeJSON(file,{second:true});}catch{}setInterval(()=>{},100);`);
-  const result=await runCommand(r,'nested-failure',process.execPath,['--input-type=module','-e',code]);assert.equal(result.complete,false);assert.equal(result.unreaped,false);assert.match(g.state().failure,/nested|receipt/);
+  const pending=runCommand(r,'nested-failure',process.execPath,['--input-type=module','-e',code]);
+  const {processGroup}=JSON.parse(fs.readFileSync(path.join(r,'receipts','nested-failure.owner.json')));
+  const kill=process.kill;
+  let delayedProbes=0;
+  // Model the group briefly outliving the direct child's exit and pipe closure.
+  const probe=t.mock.method(process,'kill',(pid,signal)=>{
+   try{return kill(pid,signal);}catch(e){
+    if(pid!==-processGroup||signal!==0||e.code!=='ESRCH'||delayedProbes===2)throw e;
+    delayedProbes++;
+    return true;
+   }
+  });
+  const result=await pending;
+  probe.mock.restore();
+  assert.equal(delayedProbes,2);
+  assert.equal(result.complete,false);
+  assert.equal(result.exitSeen,true);
+  assert.equal(result.closed,true);
+  assert.equal(result.unreaped,false);
+  assert.match(result.failure,/nested evidence: receipt write: EEXIST/);
+  assert.match(g.state().failure,/nested|receipt/);
+  assertQuiescent(r);
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(r,'receipts','duplicate.json'))),{first:true});
  }finally{await g.close();}
 });
@@ -177,7 +198,7 @@ test('storage enclosing watchdog keeps negative attempts isolated and owns neste
 test('storage enclosing shutdown kills registered nested groups and rejects unresolved closure',async()=>{
  const outer=createRun('enclosing-stop-safeguard',{parent:path.join(run,'tmp')}),g=await createStorageGuard(outer,tinyPolicy,{sample:safeSample}),runner=new URL('../../tools/qualify-m2h.js',import.meta.url).href,ready=path.join(outer,'tmp','registered.json');let nestedRoot,result;
  try{
-  const body=script(`import * as r from ${JSON.stringify(runner)};const root=e.createRun('nested-stop-safeguard',{parent:${JSON.stringify(path.join(run,'tmp'))}});const pending=r.runCommand(root,'nested-live',process.execPath,['-e',"process.on('SIGTERM',()=>{});setInterval(()=>{},100)"]);const owner=JSON.parse(fs.readFileSync(path.join(root,'receipts','nested-live.owner.json')));e.writeJSON(${JSON.stringify(ready)},owner);await pending;`);
+  const body=script(`import * as r from ${JSON.stringify(runner)};const root=e.createRun('nested-stop-safeguard',{parent:${JSON.stringify(path.join(run,'tmp'))}});const pending=r.runCommand(root,'nested-live',process.execPath,['-e',"process.on('SIGTERM',()=>{});setInterval(()=>{},100)"]);const owner=JSON.parse(fs.readFileSync(path.join(root,'receipts','nested-live.owner.json')));const staged=${JSON.stringify(ready+'.tmp')};e.writeJSON(staged,owner);fs.renameSync(staged,${JSON.stringify(ready)});await pending;`);
   const pending=runCommand(outer,'outer-live',process.execPath,['--input-type=module','-e',body]);await waitFor(()=>fs.existsSync(ready));const owner=JSON.parse(fs.readFileSync(ready));nestedRoot=owner.run;g.fail('injected enclosing exhaustion');result=await pending;assert.equal(result.complete,false);assert.equal(result.failure,'injected enclosing exhaustion');assert.equal(result.signal,'SIGTERM');
   await waitFor(()=>{try{process.kill(owner.pid,0);return false;}catch(e){return e.code==='ESRCH';}});assert.throws(()=>assertQuiescent(nestedRoot),/Unfinished/);
  }finally{await g.close();writeJSON(path.join(outer,'receipts','test-manifest.json'),manifest(outer));writeJSON(path.join(run,'receipts','enclosing-stop-control.json'),{outer,state:g.state(),qualified:false});}
@@ -494,7 +515,20 @@ test('M2d retains computed plan before assertion without executing generation',(
 
 test('full logical inventory includes every schema-1 and schema-2 table',async()=>{
  const {makeFixture}=await import('../fixtures/replay-combined-analysis-m2e-store.js'),{logical}=await import('../fixtures/replay-review-m2f-helpers.js');
- for(const schema of [1,2]){const f=await makeFixture(schema);f.h.close();const value=logical(f.root);writeJSON(path.join(run,'inventories',`logical-positive-${schema}.json`),{qualification:false,root:f.root,value});assert.equal(validateLogicalInventory(value,schema),true);const missing=structuredClone(value);delete missing[schema===1?'migration_progress':'catalog_artifact_events'];assert.throws(()=>validateLogicalInventory(missing,schema),/Incomplete/);}
+ for(const schema of [1,2]){
+  const f=await makeFixture(schema);f.h.close();const value=logical(f.root);
+  writeJSON(path.join(run,'inventories','logical-positive-'+schema+'.json'),{qualification:false,root:f.root,value});
+  assert.equal(Object.hasOwn(value,'map_repairs'),schema===1);
+  assert.equal(validateLogicalInventory(value,schema),true);
+  const missing={...value};delete missing[schema===1?'migration_progress':'catalog_artifact_events'];
+  assert.throws(()=>validateLogicalInventory(missing,schema),/Incomplete/);
+  if(schema===1){
+   const withoutMapRepair={...value};delete withoutMapRepair.map_repairs;
+   assert.throws(()=>validateLogicalInventory(withoutMapRepair,schema),/Incomplete/);
+  }
+  const unexpected=schema===1?{...value,unexpected_table:[]}:{...value,map_repairs:[]};
+  assert.throws(()=>validateLogicalInventory(unexpected,schema),/Incomplete/);
+ }
 });
 
 const moduleUrl=relative=>pathToFileURL(path.join(repository,relative)).href;

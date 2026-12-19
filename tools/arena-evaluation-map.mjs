@@ -5,7 +5,7 @@ import path from 'node:path';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
-import {parseDecodedConsoleJson,mapChecksum} from '/Users/zoltanka/Documents/Prog/JavaScript/ScreepsArena/pain_and_gain/tools/replay-logs.js';
+import {parseDecodedConsoleJson,mapChecksum} from './replay-logs.js';
 
 export function selectedMapReview(parsed,matchId,observations){
     assert.equal(parsed.kind,'log');assert(/^[a-f0-9]{24}$/.test(matchId));assert.equal(parsed.replayId,matchId);

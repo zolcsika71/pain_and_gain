@@ -1,3 +1,4 @@
+import {expectedM2eReportHash,historicalM2eOracle as golden} from './replay-combined-analysis-m2e-expected.js';
 import * as evidence from './qualification-evidence.js';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -6,7 +7,6 @@ import {DatabaseSync} from 'node:sqlite';
 import {makeFixture,inventory} from './replay-combined-analysis-m2e-store.js';
 import {hash,replayId} from './replay-combined-analysis-m2e-recipe.js';
 const [phase,schemaText,...roots]=process.argv.slice(2),schema=Number(schemaText),started=performance.now();
-const golden=JSON.parse(fs.readFileSync(new URL('./replay-combined-analysis-m2e-oracle.json',import.meta.url)));
 const rss=()=>process.resourceUsage().maxRSS*1024;
 const dbPath=root=>path.join(root,JSON.parse(fs.readFileSync(path.join(root,'manifest.json'))).database);
 function measure(paths){
@@ -54,7 +54,7 @@ if(phase==='generate') {
         const store=receipt.stores[i],paths=new Set(store.selected.map(r=>path.join(root,r.path))),size=store.selected.reduce((n,r)=>n+r.bytes,0);
         for(const reportMode of ['full','compact']){
             const {report,metrics,at}=await measuredCall(root,paths,()=>analyzeFixtureCombinedReplay({root,schemaVersion:schema,replayId,fingerprints:store.fingerprints,scoreFingerprints:store.scoreFingerprints,reportMode}));
-            const reportHash=hash(JSON.stringify(report)+'\n');assert.equal(reportHash,golden.scenarios.scale.reportHashes[reportMode]);assert.equal(metrics.opens,12);assert.equal(metrics.closes,metrics.opens);assert.equal(metrics.unselected,0);assert.equal(metrics.writes,0);assert.ok(metrics.maxChunk<=65536);assert.ok(metrics.bytes<=8*size);
+            const reportHash=hash(JSON.stringify(report)+'\n');assert.equal(reportHash,expectedM2eReportHash('scale',reportMode));assert.equal(metrics.opens,12);assert.equal(metrics.closes,metrics.opens);assert.equal(metrics.unselected,0);assert.equal(metrics.writes,0);assert.ok(metrics.maxChunk<=65536);assert.ok(metrics.bytes<=8*size);
             runs.push({count:store.count,reportMode,reportHash,selectedBytes:size,elapsedMs:performance.now()-at,...metrics});
         }
     }

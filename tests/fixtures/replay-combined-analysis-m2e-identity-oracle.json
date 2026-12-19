@@ -1,0 +1,266 @@
+{
+  "sourceCommit": "5f7f637fce6cb4da7c85ca4f0c244241a208e58a",
+  "historicalOracleHash": "3292b3759dcddae48e90497cd1e4cb694b68e19c58b63f18d291e5084e08a219",
+  "scenarios": {
+    "scale": {
+      "full": {
+        "hash": "9c6860d45fe35af05cb7858c7c6786f55a842b64e437bf9669b9ac2c7854d4d8",
+        "fail": 2
+      },
+      "compact": {
+        "hash": "362887368978d272f2373be8b4fb913d1157a7bcea19a349fed331e9463cc850",
+        "fail": 2
+      }
+    },
+    "metadata": {
+      "full": {
+        "hash": "5519edeba9ca04c8567a152d571289d2116f740329cb95b226498492a2718a02",
+        "fail": 1
+      },
+      "compact": {
+        "hash": "b6e98e33e288a86a2d07e9a3e75c0434597b7bf3141ee31039459e4daaa93c81",
+        "fail": 1
+      }
+    },
+    "mixed": {
+      "full": {
+        "hash": "781def14cf8fe6196995cd14b72bf44ad71b63f7774a2a08a8f1b96509098cb8",
+        "fail": 2
+      },
+      "compact": {
+        "hash": "b8e43e722bda44e59af1a7564bc4084365344a06e75cb61e23ff4d8707a20b59",
+        "fail": 2
+      }
+    },
+    "reverse-request": {
+      "full": {
+        "hash": "9c6860d45fe35af05cb7858c7c6786f55a842b64e437bf9669b9ac2c7854d4d8",
+        "fail": 2
+      },
+      "compact": {
+        "hash": "362887368978d272f2373be8b4fb913d1157a7bcea19a349fed331e9463cc850",
+        "fail": 2
+      }
+    },
+    "log-subset": {
+      "full": {
+        "hash": "1bd1387015ec9a9da83d0434b09ef645925d2bace32e6fec12a45dba4ed0a095",
+        "fail": 2
+      },
+      "compact": {
+        "hash": "e7b702aa5f5ed0a341d5827db9639d06b210ec25230127f158c300a95fe44242",
+        "fail": 2
+      }
+    },
+    "malformed": {
+      "full": {
+        "hash": "793533c48de442f8c9c5e398a96359b1c3d37381dc9306adc9eba376d65017f0",
+        "fail": 1
+      },
+      "compact": {
+        "hash": "bb292220960d58d50aa4b2aa0ba094f3d349a3e283920170440565f47c75cd47",
+        "fail": 1
+      }
+    },
+    "utf8": {
+      "full": {
+        "hash": "7d09b95dfa66a455c3299d423e78841374e5074d1d8b0e4b624712b4704e2af3",
+        "fail": 1
+      },
+      "compact": {
+        "hash": "ab8c5a7a7970142d5819491b847868bce25492c156b23d43ab332fec7f69b4c1",
+        "fail": 1
+      }
+    },
+    "nonarray": {
+      "full": {
+        "hash": "434542ceb582223a7d0f6cb60575b2867f01da56d45c715f415ff7055c418f56",
+        "fail": 1
+      },
+      "compact": {
+        "hash": "33da064f68dc88c43d75f4a6c04ece49dd73619a9963b0b93385550c120174ee",
+        "fail": 1
+      }
+    },
+    "unsupported": {
+      "full": {
+        "hash": "8cc95cce653afb94b2876e9fb538b53871755a54458623e945cff6b048c562ed",
+        "fail": 2
+      },
+      "compact": {
+        "hash": "29155c31034df3412954235a0518513162cfef957ae13d54d1efd5545e044905",
+        "fail": 2
+      }
+    },
+    "numeric": {
+      "full": {
+        "hash": "0310ad801c3847f22b2add236fd01f2bbc47ff438d12d9f1874dbb86946192ff",
+        "fail": 2
+      },
+      "compact": {
+        "hash": "35fa0f67b873afef8db7455a1937f20de17749eaa62082a3268b29d5a615808c",
+        "fail": 2
+      }
+    },
+    "summary": {
+      "full": {
+        "hash": "25572fb0ffb50dc7bc3ae72d3ec66dc28527102b0f9cf96ec14edf0ffabd4413",
+        "fail": 2
+      },
+      "compact": {
+        "hash": "d276732b4d85ee7cbd66f4c57edacbc16bce1ff61c32048b267b7d2e786d0f47",
+        "fail": 2
+      }
+    },
+    "provenance": {
+      "full": {
+        "hash": "6a2d0854e1ff218dd6a601c65f23be33b905072db629270d292074b3bef82157",
+        "fail": 2
+      },
+      "compact": {
+        "hash": "32bf22e68144fda51ba0c249afb873b51cac42d568748f4de4c18351190c0739",
+        "fail": 2
+      }
+    },
+    "response": {
+      "full": {
+        "hash": "c1580092a422d9e240a1457b108428ac91c56dd772d4b7b39870ca6e0cadf10d",
+        "fail": 2
+      },
+      "compact": {
+        "hash": "a4b74fb779976878adf66173c89816f39036af8970d713d65db7b8e81f58b772",
+        "fail": 2
+      }
+    },
+    "gap": {
+      "full": {
+        "hash": "539d308d122d71f6da3ccec4feae58f6cdcabe93241f9f262c30b2c84503b6e5",
+        "fail": 2
+      },
+      "compact": {
+        "hash": "c81ca55f2c2f6a1259e6bf06a7f847371da3adba99e9a2ac5f959e438095205b",
+        "fail": 2
+      }
+    },
+    "overlap": {
+      "full": {
+        "hash": "7e83c862c7d629984de5e993003c4eefd007ff17e88a22ddc2d0e381dd63336b",
+        "fail": 2
+      },
+      "compact": {
+        "hash": "10c4debf57ae873f36499109cda58b716e3a941070d8a25cdc7a047fccc0278f",
+        "fail": 2
+      }
+    },
+    "conflicting-overlap": {
+      "full": {
+        "hash": "71b2fc8f8f7b37f8a00deb423b06ed6e77ae343d90d4d68a080bdeb72836b6d2",
+        "fail": 3
+      },
+      "compact": {
+        "hash": "6c995e67399ca55c416bc82f839c6a97625a7ba30db28761dfff532da53a8742",
+        "fail": 3
+      }
+    },
+    "unaligned": {
+      "full": {
+        "hash": "c8a59b19ea5bec714961352e29630f1e6bd6f98cf02e11045084b4f94e2424fb",
+        "fail": 2
+      },
+      "compact": {
+        "hash": "9857f7b5081e2e52b6ab36e57ca4eb998abbecf298490238e2bebbe5d565ebd2",
+        "fail": 2
+      }
+    },
+    "ambiguous": {
+      "full": {
+        "hash": "afff282fd1ad2ed795c8f5abadea0a383da573cfb4767b599607ed188ae32813",
+        "fail": 2
+      },
+      "compact": {
+        "hash": "ad95106db69c188b62cb81ac97bad59b246bb4eac51241f09ddaf372850125f7",
+        "fail": 2
+      }
+    },
+    "reverse-mapping": {
+      "full": {
+        "hash": "80119f9aeec65836c70399ec60c4221dc33b1a033dc9583e66d7e33534518545",
+        "fail": 6
+      },
+      "compact": {
+        "hash": "9ceafbd376b10c7ace112b7cca1f31e66db1783d8905886bfbd2d1119b8507c0",
+        "fail": 6
+      }
+    },
+    "conflicting-mapping": {
+      "full": {
+        "hash": "a1ae083c3db287d19546694e32f84d5bfc855c8fe6fb7f0dc23f2cf51e451d70",
+        "fail": 2
+      },
+      "compact": {
+        "hash": "83216fabea02e34e96fdad2206bd685f8676eb369ba0005fa3e75dc62bdbdc54",
+        "fail": 2
+      }
+    },
+    "legacy-build": {
+      "full": {
+        "hash": "d751c3e077612de0bdbc62e404490b91fb5a16aa7cadbabe7d2dab9aaf56f524",
+        "fail": 12
+      },
+      "compact": {
+        "hash": "e24175d5f8c01b1333e3c21c1c21ba5452a438eb40e8dcdd07026ef4bf9e1de4",
+        "fail": 12
+      }
+    },
+    "mixed-build": {
+      "full": {
+        "hash": "de1ba289fc354dc8612e6f212d5dc0acb0ce74f5279f13557340ea943cdefc74",
+        "fail": 3
+      },
+      "compact": {
+        "hash": "1efdcfbbcbdfe45490d581ecc8f21df1d166c206432f375c021b6011efe6d2fc",
+        "fail": 3
+      }
+    },
+    "conflicting-build": {
+      "full": {
+        "hash": "8470190b8d744a8ff446f91536ab46a641c6830335f665b2a60384de1bf3d9d7",
+        "fail": 5
+      },
+      "compact": {
+        "hash": "ea33d39b934a3273e92a55eeda83060acc44044749f7c33b19e9aa6f1b022838",
+        "fail": 5
+      }
+    },
+    "diagnostic-conflict": {
+      "full": {
+        "hash": "7f0ec14fe2fc00043a84cd5f68f65abf1d0a9d738f32361e61ec71be90f6c8ec",
+        "fail": 3
+      },
+      "compact": {
+        "hash": "456e2dcec16745ce97753515554ee9c8148358ad8394d32b0b932f5aa270458e",
+        "fail": 3
+      }
+    },
+    "legacy-diagnostics": {
+      "full": {
+        "hash": "03acaa5fbe77692c627868b7ae5f226b3e1834e8e5cdfb70e3cbc68e6c986513",
+        "fail": 2
+      },
+      "compact": {
+        "hash": "185eab304abe88ae8998cdd9dbb11f3bba2479580e19a82eaa55228fe1b391fd",
+        "fail": 2
+      }
+    },
+    "cpu-diagnostics": {
+      "full": {
+        "hash": "d3773250790873f5b1543cafde660b523a1305e84c3821d7f56f58645473a70d",
+        "fail": 2
+      },
+      "compact": {
+        "hash": "97e45ccfede5856736e657a8da6f073036b6ef90275a2270c113925d01050926",
+        "fail": 2
+      }
+    }
+  }
+}

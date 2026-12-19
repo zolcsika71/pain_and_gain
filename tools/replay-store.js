@@ -147,7 +147,14 @@ async function locked(root, action, metrics, rehearsal, lockName = '.manifest.lo
                 if (error.code !== 'EEXIST') throw error;
                 let st; try { st = fs.lstatSync(lock); } catch (e) { if (e.code === 'ENOENT') continue; throw e; }
                 if (!st.isFile() || st.isSymbolicLink() || st.size > 16_384) fail('UNSAFE_LOCK', 'Unsafe lock owner');
-                const raw = boundedFile(root, lockName, 16_384,rehearsal); let abandoned = false;
+                let raw;
+                try { raw = boundedFile(root, lockName, 16_384, rehearsal); }
+                catch (e) {
+                    // The owner can release after lstat. Only a new hard link grants ownership.
+                    if (e?.code === 'ENOENT' && e.path === lock && (e.syscall === 'open' || e.syscall === 'lstat')) continue;
+                    throw e;
+                }
+                let abandoned = false;
                 if (raw) {
                     let other; try { other = JSON.parse(raw); } catch { fail('UNSAFE_LOCK', 'Malformed nonempty owner'); }
                     if (!Number.isSafeInteger(other.pid) || other.pid <= 0 || typeof other.token !== 'string' || !other.token) fail('UNSAFE_LOCK', 'Invalid lock owner');

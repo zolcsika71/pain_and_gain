@@ -384,10 +384,31 @@ test('C1 schema-2 core snapshot still pins selected payload bytes across cleanup
 
 test('C1 fault rollback and competing revision/review writers preserve atomic histories',async t=>{
     let armed=false;const {c}=await fixture(t,{fault:name=>{if(armed&&name==='transaction-commit')throw Object.assign(Error('commit failed'),{code:'EIO'});}});await completed(c);armed=true;await assert.rejects(transaction(c,tx=>tx.appendConclusionRevision(revision())),{code:'EIO'});armed=false;assert.equal(c.getConclusion(id(30)).current_revision,0);assert.equal(c.pageSupport(id(30),1).rows.length,0);
-    const race=`import {openCatalog} from ${JSON.stringify(moduleUrl)};const c=await openCatalog({root:process.argv[1],mode:'write'});try{await c.withWriter(w=>w.transaction(tx=>tx.appendConclusionRevision(JSON.parse(process.argv[2]))));console.log('ok');}catch(e){console.log(e.code);}finally{c.close();}`;
-    const results=await Promise.all([revision(),{...revision(),revisionSubjectId:id(91)}].map(v=>child(race,[c.root,JSON.stringify(v)])));assert.ok(results.every(r=>r.code===0),JSON.stringify(results));assert.deepEqual(results.map(r=>r.output.trim()).sort(),['REVISION_CONFLICT','ok']);assert.equal(c.getConclusion(id(30)).current_revision,1);assert.equal(c.pageSupport(id(30),1).rows.length,1);
-    const review=`import {openCatalog} from ${JSON.stringify(moduleUrl)};const c=await openCatalog({root:process.argv[1],mode:'write'});await c.withWriter(w=>w.transaction(tx=>tx.appendReviewEvent(JSON.parse(process.argv[2]))));c.close();`;
-    const target=c.getConclusion(id(30),1).subject_id;await transaction(c,tx=>tx.registerIdentity({kind:'task',id:'second',subjectId:id(92)}));const reviews=await Promise.all([taskId,'second'].map((taskId,i)=>child(review,[c.root,JSON.stringify({eventId:id(93+i),targetSubjectId:target,taskId,expectedState:'unclaimed',checkpoint:'claimed',reason:'independent'})])));assert.ok(reviews.every(r=>r.code===0),JSON.stringify(reviews));assert.equal(c.pageReviews(target).rows.length,2);
+    const gate=fs.mkdtempSync(path.join(path.dirname(c.root),'pain-gain-catalog-writers-'));
+    t.after(()=>fs.rmSync(gate,{recursive:true,force:true}));
+    const competingWriters=(label,values,action)=>{
+        const ready=[0,1].map(i=>path.join(gate,`${label}-${i}`));
+        const worker=`import fs from 'node:fs';
+            import {setTimeout} from 'node:timers/promises';
+            import {openCatalog} from ${JSON.stringify(moduleUrl)};
+            const [root,own,peer,input]=process.argv.slice(1);
+            const c=await openCatalog({root,mode:'write'});
+            try{
+                // Both nonmutating opens must finish before either transaction creates a journal.
+                fs.writeFileSync(own,'',{flag:'wx'});
+                while(!fs.existsSync(peer))await setTimeout(5);
+                const value=JSON.parse(input);
+                ${action}
+            }finally{c.close();}`;
+        return Promise.all(values.map((value,i)=>child(worker,[c.root,ready[i],ready[1-i],JSON.stringify(value)])));
+    };
+    const results=await competingWriters('revision',[revision(),{...revision(),revisionSubjectId:id(91)}],
+        `try{await c.withWriter(w=>w.transaction(tx=>tx.appendConclusionRevision(value)));console.log('ok');}catch(e){console.log(e.code);}`);
+    assert.ok(results.every(r=>r.code===0),JSON.stringify(results));assert.deepEqual(results.map(r=>r.output.trim()).sort(),['REVISION_CONFLICT','ok']);assert.equal(c.getConclusion(id(30)).current_revision,1);assert.equal(c.pageSupport(id(30),1).rows.length,1);
+    const target=c.getConclusion(id(30),1).subject_id;await transaction(c,tx=>tx.registerIdentity({kind:'task',id:'second',subjectId:id(92)}));
+    const events=[taskId,'second'].map((taskId,i)=>({eventId:id(93+i),targetSubjectId:target,taskId,expectedState:'unclaimed',checkpoint:'claimed',reason:'independent'}));
+    const reviews=await competingWriters('review',events,'await c.withWriter(w=>w.transaction(tx=>tx.appendReviewEvent(value)));');
+    assert.ok(reviews.every(r=>r.code===0),JSON.stringify(reviews));assert.equal(c.pageReviews(target).rows.length,2);
 });
 
 test('C1 post-commit failure leaves one complete revision and exact retry resolves its receipt',async t=>{

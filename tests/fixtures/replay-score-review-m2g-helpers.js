@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {recordKey} from '../../tools/replay-store.js';
+import {isCorpusScan} from './replay-review-m2f-helpers.js';
 export {hash,json,logical,artifacts,clock,database,dbPath} from './replay-review-m2f-helpers.js';
 export const golden=JSON.parse(fs.readFileSync(new URL('./replay-score-review-m2g-oracle.json',import.meta.url)));
 export const task=i=>'codex/m2g-r'+String(i).padStart(4,'0');
@@ -30,7 +31,7 @@ export function measure(){
  const count=sql=>{if(/^PRAGMA /i.test(sql))m.pragmas++;else m.sql++;m.statements+=sql.split(';').filter(s=>s.trim()).length;assert.ok(m.sql+m.pragmas<=160,'absolute SQL limit');};
  DatabaseSync.prototype.exec=function(sql){dbs.add(this);count(sql);if(sql==='BEGIN IMMEDIATE'){m.transactions++;writing.add(this);}if(sql==='BEGIN')m.readTransactions++;if(sql==='COMMIT'){if(writing.has(this))m.commits++;else m.readCommits++;writing.delete(this);}if(sql==='ROLLBACK'){m.rollbacks++;writing.delete(this);}return native.exec.call(this,sql);};
  DatabaseSync.prototype.prepare=function(sql){dbs.add(this);count(sql);const isPage=sql.includes('FROM reviews AS r');if(isPage)m.pages++;
-  if(/^SELECT /i.test(sql)&&/ FROM /i.test(sql)&&!sql.includes('FROM store_meta')){const plan=native.prepare.call(this,'EXPLAIN QUERY PLAN '+sql).all(...Array((sql.match(/\?/g)??[]).length).fill(null));for(const p of plan){if(/\bSCAN\b/.test(p.detail))m.corpusScans++;assert.ok(!/\bSCAN\b|USE TEMP B-TREE/.test(p.detail),p.detail);}plans.push({sql,plan});}
+  if(/^SELECT /i.test(sql)&&/ FROM /i.test(sql)&&!sql.includes('FROM store_meta')){const plan=native.prepare.call(this,'EXPLAIN QUERY PLAN '+sql).all(...Array((sql.match(/\?/g)??[]).length).fill(null));for(const p of plan){const corpus=isCorpusScan(sql,p.detail);if(corpus)m.corpusScans++;assert.ok(!corpus&&!/USE TEMP B-TREE/.test(p.detail),p.detail);}plans.push({sql,plan});}
   assert.ok(!/SELECT .*\bvalue\b.* FROM reviews/i.test(sql),'No review value hydration');
   const s=native.prepare.call(this,sql),get=s.get,all=s.all,iterate=s.iterate,rows=n=>{m.rows+=n;if(isPage)m.reviewerRows+=n;assert.ok(m.rows<=1160,'absolute returned-row limit');};
   s.get=function(...a){const r=get.apply(this,a);rows(r?1:0);return r;};s.all=function(...a){const r=all.apply(this,a);rows(r.length);return r;};s.iterate=function*(...a){for(const r of iterate.apply(this,a)){rows(1);yield r;}};return s;

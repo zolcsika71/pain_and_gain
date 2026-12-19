@@ -241,27 +241,42 @@ export function runCommand(run,label,command,args,{cwd=repository,env={},timeout
  writeJSON(receipt+'.started.json',{command,args,cwd,startedAt,environment:{TMPDIR:childEnv.TMPDIR,NODE_OPTIONS:childEnv.NODE_OPTIONS??null,stage:label}});
  let out,err;try{out=fs.openSync(path.join(run,'logs',label+'.stdout'),'wx',0o600);err=fs.openSync(path.join(run,'logs',label+'.stderr'),'wx',0o600);}catch(e){guard?.fail('output open: '+e.message);if(out!==undefined)try{fs.closeSync(out);}catch{}throw e;}
  return new Promise(resolve=>{
-  const p=spawn(command,args,{cwd,env:childEnv,detached:true,stdio:['ignore','pipe','pipe']});let failure=null,finished=false,stopping=false,timer,killTimer,reapTimer,code=null,exitSignal=null,exitSeen=false,closed=false;
+  const p=spawn(command,args,{cwd,env:childEnv,detached:true,stdio:['ignore','pipe','pipe']});let failure=null,finished=false,stopping=false,timer,killTimer,reapTimer,groupPoll,code=null,exitSignal=null,exitSeen=false,closed=false;
   // Establish in-memory ownership before any receipt I/O. An unresolved started
   // receipt also blocks sealing across a runner restart when owner I/O failed.
   const owner={run,label,pid:p.pid,processGroup:p.pid,startedAt};ownedChildren.set(receipt,owner);const slot=p.pid?guard?.own(p.pid):undefined,bytes={received:0,persisted:0};
   const kill=s=>{try{process.kill(-p.pid,s);}catch(e){if(e.code!=='ESRCH')failure??=e.message;}};
   const groupAlive=()=>{if(!p.pid)return false;try{process.kill(-p.pid,0);return true;}catch(e){return e.code!=='ESRCH';}};
-  const finish=(unreaped=false)=>{if(finished)return;finished=true;clearTimeout(timer);clearTimeout(killTimer);clearTimeout(reapTimer);signal?.removeEventListener('abort',cancel);guard?.signal.removeEventListener('abort',storageCancel);
+  const finish=unreaped=>{if(finished)return;finished=true;clearTimeout(timer);clearTimeout(killTimer);clearTimeout(reapTimer);clearInterval(groupPoll);signal?.removeEventListener('abort',cancel);guard?.signal.removeEventListener('abort',storageCancel);
    for(const fd of [out,err]){try{fs.fsyncSync(fd);}catch(e){failure??=e.message;guard?.fail('output fsync: '+e.message);}try{fs.closeSync(fd);}catch(e){failure??=e.message;guard?.fail('output close: '+e.message);}}
    const value={label,command,args,pid:p.pid??null,processGroup:p.pid??null,startedAt,endedAt:new Date().toISOString(),elapsedMs:performance.now()-at,code,signal:exitSignal,exitSeen,closed,unreaped,failure,bytes:{...bytes,lostReceived:bytes.received-bytes.persisted,unreceivedBytesUnknown:!!failure||unreaped},complete:exitSeen&&closed&&!unreaped&&!failure};
-   if(!unreaped&&closed&&!groupAlive()){ownedChildren.delete(receipt);guard?.release(slot);try{if(p.pid)notifyStorage({type:'release',pid:p.pid});}catch(e){failure??='owner release: '+e.message;guard?.fail(failure);value.failure=failure;value.complete=false;}}
+   if(!unreaped){ownedChildren.delete(receipt);guard?.release(slot);try{if(p.pid)notifyStorage({type:'release',pid:p.pid});}catch(e){failure??='owner release: '+e.message;guard?.fail(failure);value.failure=failure;value.complete=false;}}
    try{writeJSON(receipt+'.completed.json',value);}catch(e){value.failure??='completion receipt: '+e.message;value.complete=false;}
    resolve(value);
   };
-  const stop=why=>{failure??=why;if(stopping)return;stopping=true;guard?.fail(why);kill('SIGTERM');killTimer=setTimeout(()=>{kill('SIGKILL');reapTimer=setTimeout(()=>{p.stdout.destroy();p.stderr.destroy();p.unref();finish(true);},3000);},2000);};
+  const confirmGroupExit=()=>{if(!closed||groupAlive())return false;finish(false);return true;};
+  const stop=why=>{
+   failure??=why;if(stopping)return;stopping=true;guard?.fail(why);kill('SIGTERM');
+   killTimer=setTimeout(()=>{
+    kill('SIGKILL');
+    reapTimer=setTimeout(()=>{
+     if(confirmGroupExit())return;
+     p.stdout.destroy();p.stderr.destroy();p.unref();finish(true);
+    },3000);
+   },2000);
+  };
   const storageCancel=()=>stop(guard.state().failure??'storage failure');guard?.signal.addEventListener('abort',storageCancel,{once:true});if(guard?.signal.aborted)storageCancel();
   const cancel=()=>stop('interrupted');signal?.addEventListener('abort',cancel,{once:true});if(signal?.aborted)cancel();
   if(timeout!==undefined)timer=setTimeout(()=>stop('deadline'),timeout);
   for(const [stream,fd]of [[p.stdout,out],[p.stderr,err]])stream.on('data',b=>{bytes.received+=b.length;guard?.received(b.length);try{for(let offset=0;offset<b.length;){const n=fs.writeSync(fd,b,offset,b.length-offset);if(n<=0)throw Error('zero-length output write');offset+=n;bytes.persisted+=n;guard?.persisted(n);}}catch(e){stop('output write: '+e.message);}});
   for(const stream of [p.stdout,p.stderr])stream.on('error',e=>stop('output read: '+e.message));
   p.on('error',e=>{failure=e.message;guard?.fail(e.message);});p.on('exit',(c,s)=>{code=c;exitSignal=s;exitSeen=true;if(guard&&(c!==0||s!==null))stop('unexpected command exit');if(groupAlive()&&!failure)stop('unfinished descendants');});
-  p.on('close',()=>{closed=true;if(groupAlive())stop('unfinished descendants');else finish(false);});
+  p.on('close',()=>{
+   if(finished)return;
+   closed=true;if(confirmGroupExit())return;
+   // Descendants can leave the process group after the direct child closes.
+   stop('unfinished descendants');groupPoll=setInterval(confirmGroupExit,controlMs);
+  });
   // All termination/closure handlers are installed before fallible recording.
   try{if(p.pid){writeJSON(receipt+'.owner.json',owner);notifyStorage({type:'own',pid:p.pid});}}catch(e){stop('owner receipt/registration: '+e.message);}
  });
@@ -369,6 +384,8 @@ function plans(value,{rows=false}={}){
 export function validateLogicalInventory(value,schema){
  object(value,'full logical inventory');
  const source=fs.readFileSync(path.join(repository,'tools/replay-store.js'),'utf8'),tables=[...source.matchAll(/CREATE TABLE (\w+) /g)].map(m=>m[1]);
+ // Current schema-1 fixtures create map-repair-v1 from its separate declaration.
+ if(schema===1)tables.push('map_repairs');
  if(schema===2){const catalog=fs.readFileSync(path.join(repository,'tools/replay-catalog.js'),'utf8');tables.push(...[...catalog.matchAll(/CREATE TABLE (catalog_\w+) |\$\{(?:typed|event)\('(catalog_\w+)'/g)].map(m=>m[1]??m[2]));}
  assert.deepEqual(Object.keys(value).sort(),[...new Set(tables)].sort(),'Incomplete logical table inventory');
  for(const rows of Object.values(value)){assert.ok(Array.isArray(rows),'Missing logical rows');for(const row of rows)object(row,'logical row');}
@@ -659,7 +676,11 @@ export async function hashRegressionSubject(source,schema,primaryKind){
  fs.readSync=(n,...args)=>{if(n===fd){reads++;throw primary;}return native.read(n,...args);};
  fs.closeSync=n=>{const value=native.close(n);if(n===fd){fd=undefined;closes++;throw secondary;}return value;};
  try{await f.s.withWriter(w=>w.publishOutput({recordKey:key,path:r.outputPath,source:[],expectedHash:r.outputFingerprint,expectedBytes:f.data.files[r.outputPath].length}));}catch(e){caught=e;}finally{Object.assign(fs,{openSync:native.open,readSync:native.read,closeSync:native.close});f.h.close();}
- return{schema,primaryKind,root:f.root,reads,closes,outcome:caught===primary?'primary-preserved':caught===secondary?'primary-masked':'unexpected'};
+ // A non-Error read failure retains its identity as the aggregate cause.
+ // Require both injected values in order so a masked primary cannot pass.
+ const preserved=caught===primary||(primary===null&&caught instanceof AggregateError&&caught.cause===primary&&
+  caught.errors.length===2&&caught.errors[0]===primary&&caught.errors[1]===secondary);
+ return{schema,primaryKind,root:f.root,reads,closes,outcome:preserved?'primary-preserved':caught===secondary?'primary-masked':'unexpected'};
 }
 export function assertRegression(result,subject){assert.equal(result.reads,1);assert.equal(result.closes,1);assert.equal(result.outcome,subject==='base'?'primary-masked':'primary-preserved');return true;}
 export async function runRegressions(run,source,base,prefix='regression',signal){

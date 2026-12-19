@@ -146,7 +146,7 @@ function rawCoverage(gameStates) {
 }
 
 function workspace(t, { scoreSources = [], gameStates = [], diagnostics = [] } = {}) {
-    const root = evidence.evidenceTemp(path.join(os.tmpdir(), 'pain-gain-score-analysis-'));
+    const root = evidence.evidenceTemp(path.join(fs.realpathSync(os.tmpdir()), 'pain-gain-score-analysis-'));
     t.after(() => evidence.disposeFixture(root, { recursive: true, force: true }));
     const directory = path.join(root, 'replay_logs');
     fs.mkdirSync(directory);

@@ -2,7 +2,7 @@ import * as evidence from './qualification-evidence.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
-import {makeFixture} from './replay-combined-analysis-m2e-store.js';
+import {loadFrozenGenerator} from './replay-frozen-fixture-generator.js';
 import {completeFixtureScoreReview} from '../../tools/replay-score-review-fixture.js';
 import {golden,request,seed,hash,json,logical,artifacts,clock,measure,expectedChange} from './replay-score-review-m2g-helpers.js';
 const [phase,schemaText,rText,receipts,...roots]=process.argv.slice(2),schema=Number(schemaText),R=Number(rText),started=performance.now(),cpu=process.cpuUsage();
@@ -14,7 +14,7 @@ const qFor=(root,step)=>({root,schemaVersion:schema,replayId:'b'.repeat(24),fing
 export async function measuredCall(options,iso){const restore=clock(iso),m=measure(),at=performance.now();let result;try{result=await completeFixtureScoreReview(options);}finally{try{m.restore();}finally{restore();evidence.observe('call-observation',()=>({root:options.root,result,metrics:m.m,plans:m.plans}));}}return{result,metrics:m.m,plans:m.plans,at};}
 export function successfulTransactions(m,changed){assert.equal(m.transactions,changed?1:0);assert.equal(m.commits,m.transactions);assert.equal(m.readCommits,m.readTransactions);assert.equal(m.rollbacks,0);}
 if(phase==='generate'){
- for(const name of ['tests/fixtures/replay-combined-analysis-m2e-recipe.js','tests/fixtures/replay-combined-analysis-m2e-definitions.js','tests/fixtures/replay-combined-analysis-m2e-store.js','tools/replay-logs.js'])assert.equal(hash(fs.readFileSync(new URL('../../'+name,import.meta.url))),golden.sources[name].sha256);
+ const makeFixture=await loadFrozenGenerator(golden.sources,receipts);
  const stores=[];
  for(const [i,root]of roots.entries()){
   const count=[10,1000][i],f=await makeFixture(schema,'scale',{root,count,large:true});await seed(f,R);f.h.close();

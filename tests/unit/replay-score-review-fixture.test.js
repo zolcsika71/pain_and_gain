@@ -2,7 +2,6 @@ import * as evidence from '../fixtures/qualification-evidence.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import os from 'node:os';
 import test from 'node:test';
 import {spawnSync,fork} from 'node:child_process';
 import {completeFixtureScoreReview as complete} from '../../tools/replay-score-review-fixture.js';
@@ -13,7 +12,7 @@ import {updateFixtureReviewCheckpoint} from '../../tools/replay-review-fixture.j
 import {digestChunks,payloadPath} from '../../tools/replay-store-payloads.js';
 import {chunks} from '../fixtures/replay-combined-analysis-m2e-store.js';
 import {golden,request,key,owner,logical,database,clock,json,expectedChange,measure,seed,task} from '../fixtures/replay-score-review-m2g-helpers.js';
-import {phase} from '../fixtures/replay-review-m2f-process.js';
+import {runResourceGate} from '../fixtures/replay-review-m2f-process.js';
 import {child} from '../fixtures/replay-score-analysis-m2d-process.js';
 
 async function rejected(f,q,code){const before=observedLogical(f.root),m=measure();try{await assert.rejects(complete(q),{code});}finally{m.restore();}assert.deepEqual(observedLogical(f.root),before);assert.equal(m.m.transactions,0);assert.ok(!fs.existsSync(path.join(f.root,'.manifest.lock')));await f.s.withWriter(()=>{});}
@@ -114,7 +113,11 @@ for(const schema of [1,2])test(`M2g schema ${schema}: concurrent completion/clai
  const events=[];
  function actor(mode,q){const p=evidence.captureFork(new URL('../fixtures/replay-score-review-m2g-racer.js',import.meta.url),[mode,JSON.stringify(q)],{stdio:['ignore','pipe','pipe','ipc']}),messages=[],waiters=[];let stderr='';p.stderr.on('data',b=>{stderr+=b;if(stderr.length>1048576)p.kill('SIGKILL');});p.stdout.resume();p.on('message',m=>{events.push({pid:p.pid,...m});messages.push(m);for(const fn of [...waiters])fn();});const wait=event=>new Promise((resolve,reject)=>{const timer=setTimeout(()=>{p.kill('SIGKILL');reject(Error('Race latch deadline '+stderr));},15000);const check=()=>{const m=messages.find(m=>m.event===event);if(m){clearTimeout(timer);waiters.splice(waiters.indexOf(check),1);resolve(m);}};waiters.push(check);check();});const exit=new Promise((resolve,reject)=>p.on('close',(code,signal)=>code===0?resolve():reject(Error(`Race worker ${code}/${signal} ${stderr}`))));return{p,wait,exit};}
  for(const scenario of ['same','different','claim','examined']){const f=await fixture(t,schema),q=request(f);await reviewed(f,q,{examinedAt:scenario==='examined'?null:'x',completedAt:null});if(scenario==='different')await reviewed(f,{...q,taskId:'other'});const before=observedLogical(f.root),hold=actor('hold',q);await hold.wait('held');const a=actor('complete',q),b=actor(['same','different'].includes(scenario)?'complete':scenario,{...q,taskId:['different','claim'].includes(scenario)?'other':q.taskId});await Promise.all([a.wait('waiting'),b.wait('waiting')]);hold.p.send({});const [ar,br]=await Promise.all([a.wait('result'),b.wait('result')]);await Promise.all([hold.exit,a.exit,b.exit]);const aFirst=events.filter(e=>e.event==='acquired'&&[a.p.pid,b.p.pid].includes(e.pid))[0].pid===a.p.pid;
-  if(scenario==='same'){assert.ok(!ar.error&&!br.error);assert.equal(Number(ar.value.changed)+Number(br.value.changed),1);}else if(scenario==='different'){assert.ok(ar.value.changed&&br.value.changed);assert.equal(Number(ar.value.statusChanged)+Number(br.value.statusChanged),1);}else if(scenario==='claim'){assert.equal(ar.value.statusChanged,aFirst);assert.equal(br.error?.code,aFirst?'NOT_READY':undefined);}else{assert.equal(ar.error?.code,aFirst?'NOT_EXAMINED':undefined);assert.equal(br.value.changed,true);}
+  if(scenario==='same'){assert.ok(!ar.error&&!br.error);assert.equal(Number(ar.value.changed)+Number(br.value.changed),1);}else if(scenario==='different'){
+   assert.ok(ar.value && br.value, json({scenario, aFirst, ar, br}));
+   assert.ok(ar.value.changed&&br.value.changed);
+   assert.equal(Number(ar.value.statusChanged)+Number(br.value.statusChanged),1);
+  }else if(scenario==='claim'){assert.equal(ar.value.statusChanged,aFirst);assert.equal(br.error?.code,aFirst?'NOT_READY':undefined);}else{assert.equal(ar.error?.code,aFirst?'NOT_EXAMINED':undefined);assert.equal(br.value.changed,true);}
   const successes=[ar,br].filter(r=>r.value?.changed).length;assert.equal(BigInt(observedLogical(f.root).store_meta[0].generation),BigInt(before.store_meta[0].generation)+BigInt(successes));
  }
  for(const [message,code]of [[{intent:true},'NOT_READY'],[{status:'retiring'},'NOT_READY'],[{identity:true},'INVALID_REFERENCE'],[{owner:true},'OWNERSHIP_CONFLICT'],[{output:true},'INVALID_REFERENCE'],[{descriptor:true},'UNSUPPORTED_STORE'],[{root:true},'UNSAFE_PATH'],[{retirement:true},'RETIRED_RECORD']]){const f=await fixture(t,schema),q=request(f);await reviewed(f,q);const hold=actor('hold',q);await hold.wait('held');const a=actor('complete',q);await a.wait('waiting');if(message.retirement){delete message.retirement;message.retire=[...f.refs.find(r=>r.key.collection==='score'&&r.key.fingerprint===q.fingerprint).refs];const r=f.data.manifest.scoreRecords[0];message.retire.push({path:r.outputPath,hash:r.outputFingerprint,bytes:f.data.files[r.outputPath].length});}hold.p.send(message);const result=await a.wait('result');await Promise.all([hold.exit,a.exit]);assert.equal(result.error.code,code);}
@@ -132,9 +135,8 @@ for(const schema of [1,2])test(`M2g schema ${schema}: restart before/after commi
  }
 });
 for(const schema of [1,2])for(const R of [1,128,1000])test(`M2g schema ${schema}: R=${R} paired 10/1000 resource gate`,async t=>{
- const roots=[10,1000].map(()=>evidence.evidenceTemp(path.join(fs.realpathSync(os.tmpdir()),'pain-gain-store-v3-fixture-'))),receipts=evidence.evidenceTemp(path.join(os.tmpdir(),'pain-gain-m2g-gate-'));
- t.diagnostic(json({schema,R,roots,receipts}));const worker=new URL('../fixtures/replay-score-review-m2g-worker.js',import.meta.url).pathname;
- for(const [name,deadline]of [['generate',60000],['operations',30000],['preservation',60000]])t.diagnostic(json(await phase(['--max-old-space-size=192',worker,name,String(schema),String(R),receipts,...roots],deadline,receipts,name==='generate'?'generation':name)));
+ const worker = new URL('../fixtures/replay-score-review-m2g-worker.js', import.meta.url).pathname;
+ await runResourceGate(t, {milestone: 'm2g', worker, schema, R});
 });
 
 function observedLogical(root){const value=logical(root);evidence.observe('logical',()=>({root,value,files:evidence.fileState(root)}));return value;}

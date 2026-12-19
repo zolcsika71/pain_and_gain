@@ -16,6 +16,8 @@ const id = value => typeof value === 'string' && /^[a-f0-9]{24}$/.test(value);
 const hex = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
 const need = (ok, reason) => { if (!ok) throw new RetrievalError(reason); };
 const json = value => Buffer.from(JSON.stringify(value, null, 2)+'\n');
+const extractionJson = (value, limits) => limits.compactArtifacts===true
+    ? Buffer.from(JSON.stringify(value)+'\n') : json(value);
 const contains = (root, file) => file===root || file.startsWith(root+path.sep);
 const keyPattern = /^1\/0\/https:\/\/arena\.screeps\.com\/api\/game\/([a-f0-9]{24})(?:\/log\/(0|[1-9]\d*))?$/;
 
@@ -75,6 +77,7 @@ function selection(request) {
         limits.lastTick>=limits.firstTick&&limits.lastTick-limits.firstTick<reviewLimits.ticks, 'invalid-limits');
     need(limits.artifactBytes===undefined||Number.isSafeInteger(limits.artifactBytes)&&
         limits.artifactBytes>0&&limits.artifactBytes<=reviewLimits.artifactBytes,'invalid-artifact-limit');
+    need(limits.compactArtifacts===undefined||typeof limits.compactArtifacts==='boolean','invalid-compact-artifacts');
     need(limits.outputBytes===undefined||Number.isSafeInteger(limits.outputBytes)&&
         limits.outputBytes>=5*MiB&&limits.outputBytes<=160*MiB,'invalid-output-budget');
     need(Array.isArray(metadataKeys)&&metadataKeys.length<=reviewLimits.metadata &&
@@ -304,7 +307,7 @@ export async function runReplayReview(request, {output,withSource,signal,fault=a
             report.buildVerification.observed.push({key:d.key,buildId:p.buildId});
             report.buildVerification.status=p.buildId===expectedBuild?'matching':'mismatch-or-unknown';persist();
             need(p.buildId===expectedBuild,'emitted-build-mismatch');parsed.push(p);
-            const partial=extract(parsed,limits),partialBytes=json(partial),artifact=`partial-${parsed.length}.json`;
+            const partial=extract(parsed,limits),partialBytes=extractionJson(partial,limits),artifact=`partial-${parsed.length}.json`;
             need(partialBytes.length<=(limits.artifactBytes??reviewLimits.artifactBytes),'extraction-limit');
             if(fs.existsSync(file(artifact)))need(readReviewFile(file(artifact),reviewLimits.artifactBytes).equals(partialBytes),'stale-extraction');
             else publish(file(artifact),partialBytes);
@@ -312,7 +315,7 @@ export async function runReplayReview(request, {output,withSource,signal,fault=a
             report.extraction={status:'partial',...saved,gaps:partial.gaps,conflicts:partial.conflicts};
             persist();await fault('after-extraction',d);
         }
-        const observations=extract(parsed,limits),bytes=json(observations);
+        const observations=extract(parsed,limits),bytes=extractionJson(observations,limits);
         need(bytes.length<=(limits.artifactBytes??reviewLimits.artifactBytes),'extraction-limit');
         if(fs.existsSync(file('observations.json')))need(readReviewFile(file('observations.json'),reviewLimits.artifactBytes).equals(bytes),'stale-extraction');
         else publish(file('observations.json'),bytes);

@@ -9,13 +9,11 @@ import {mock} from 'node:test';
 import * as core from '../../tools/replay-store.js';
 import * as catalog from '../../tools/replay-catalog.js';
 import * as analysis from '../../tools/replay-analysis.js';
-import {makeFixture,inventory,key} from './replay-score-analysis-m2d-store.js';
-import {loadFrozenInputs} from './replay-score-metadata-contract-v2.js';
-const {replayId,hash,expected:golden}=await loadFrozenInputs();
+import {makeFixture,inventory,key,replayId,hash,frozenScale} from './replay-score-analysis-m2d-store.js';
 const reportEqual=(a,b)=>assert.equal(JSON.stringify(a),JSON.stringify(b));
 const [phase,schemaText,...roots]=process.argv.slice(2),schema=Number(schemaText),started=performance.now();
 const dbPath=root=>path.join(root,JSON.parse(fs.readFileSync(path.join(root,'manifest.json'))).database);
-const options=root=>({root,schemaVersion:schema,replayId,scoreFingerprints:golden.scenarios.scale.selected});
+const options=root=>({root,schemaVersion:schema,replayId,scoreFingerprints:frozenScale.selected});
 const rss=()=>process.resourceUsage().maxRSS*1024;
 function measure(paths){
     const native={open:fs.openSync,read:fs.readSync,close:fs.closeSync,write:fs.writeSync,prepare:DatabaseSync.prototype.prepare,exec:DatabaseSync.prototype.exec};
@@ -38,7 +36,7 @@ if(phase==='generate'){
         const inv=retainedInventory(root),inodes=new Set();assert.equal(f.largeRefs.length,12);assert.equal(new Set(f.largeRefs.map(r=>r.hash)).size,12);
         for(const ref of f.largeRefs){const st=fs.statSync(path.join(root,ref.path));assert.equal(st.size,50*1048576);assert.equal(st.nlink,1);assert.ok(st.blocks*512>=st.size);inodes.add(`${st.dev}:${st.ino}`);assert.equal(inv[ref.path].hash,ref.hash);}assert.equal(inodes.size,12);
         const selected=[];
-        for(const artifact of golden.scenarios.scale.artifacts){const index=f.data.manifest.scoreRecords.findIndex(r=>r.fingerprint===artifact.fingerprint),r=f.data.manifest.scoreRecords[index];const file=artifact.pointer==='output'?r.outputPath:f.refs[index].find(ref=>ref.pointer===artifact.pointer).path;assert.deepEqual(inv[file],{bytes:artifact.bytes,hash:artifact.hash});selected.push({path:file,bytes:artifact.bytes});}
+        for(const artifact of frozenScale.artifacts){const index=f.data.manifest.scoreRecords.findIndex(r=>r.fingerprint===artifact.fingerprint),r=f.data.manifest.scoreRecords[index];const file=artifact.pointer==='output'?r.outputPath:f.refs[index].find(ref=>ref.pointer===artifact.pointer).path;assert.deepEqual(inv[file],{bytes:artifact.bytes,hash:artifact.hash});selected.push({path:file,bytes:artifact.bytes});}
         f.h.close();stores.push({count,selected,inventoryHash:hash(JSON.stringify(inv)),unrelatedBytes:12*50*1048576});
     }
     console.log(JSON.stringify({phase,schema,stores,elapsedMs:performance.now()-started,maxRssBytes:rss()}));
@@ -49,7 +47,7 @@ if(phase==='generate'){
         assert.equal(paths.size,12);
         for(const reportMode of ['full','compact']){
             const m=measure(paths),at=performance.now();let report;try{report=await analyzeFixtureScoreReplay({...options(root),reportMode});}finally{try{m.restore();}finally{evidence.observe('call-observation',()=>({root,report,metrics:m.m}));}}
-            const reportHash=hash(JSON.stringify(report)+'\n');assert.equal(reportHash,golden.scenarios.scale.hashes[reportMode]);assert.equal(m.m.opens,12);assert.equal(m.m.unselected,0);assert.equal(m.m.writes,0);assert.ok(m.m.maxChunk<=65536);assert.ok(m.m.bytes<=8*size);
+            const reportHash=hash(JSON.stringify(report)+'\n');assert.equal(reportHash,frozenScale.hashes[reportMode]);assert.equal(m.m.opens,12);assert.equal(m.m.unselected,0);assert.equal(m.m.writes,0);assert.ok(m.m.maxChunk<=65536);assert.ok(m.m.bytes<=8*size);
             runs.push({count:[10,1000][i],reportMode,reportHash,selectedBytes:size,elapsedMs:performance.now()-at,...m.m});
         }
     }
@@ -79,12 +77,12 @@ if(phase==='generate'){
     const {analyzeFixtureScoreReplay}=await import('../../tools/replay-score-analysis-fixture.js');current=await makeFixture(schema);
     try{
         for(mode of ['callback-null','read-null','analysis-null','analysis-null-close','handle-close']){const before=retainedInventory(current.root);await assert.rejects(analyzeFixtureScoreReplay(current.options),e=>mode.includes('null')?e===null:e.message==='handle-close');assert.deepEqual(retainedInventory(current.root),before);assert.throws(()=>escaped.scoreSelection(),{code:'CLOSED'});await current.s.withWriter(()=>{});}
-        mode='none';reportEqual(await analyzeFixtureScoreReplay(current.options),golden.scenarios.scale.reports.full);
+        mode='none';reportEqual(await analyzeFixtureScoreReplay(current.options),frozenScale.reports.full);
         const k=key(current.data.manifest.scoreRecords[0]);await current.s.withWriter(w=>w.transaction(tx=>tx.setStatus({recordKey:k,status:'pending'})));const beforeSessions=sessions;await assert.rejects(analyzeFixtureScoreReplay(current.options),{code:'UNAVAILABLE'});assert.equal(sessions,beforeSessions);
         // Restore readiness through the existing exact reservation/intent retry.
         const r=current.data.manifest.scoreRecords[0];await current.s.withWriter(w=>w.transaction(tx=>{tx.appendIntent({id:'restore',recordKey:k,files:[{ordinal:0,path:r.outputPath,hash:r.outputFingerprint,bytes:current.data.files[r.outputPath].length}]});}));
         await current.s.withWriter(async w=>{await w.publishOutput({recordKey:k,path:r.outputPath,source:[],expectedHash:r.outputFingerprint,expectedBytes:current.data.files[r.outputPath].length});w.transaction(tx=>tx.finishPublication({recordKey:k,operationId:'restore'}));});
-        const before=retainedInventory(current.root),retained=current.data.manifest.scoreRecords.slice(1).map(r=>current.s.getRecord(key(r)));mode='retire';reportEqual(await analyzeFixtureScoreReplay(current.options),golden.scenarios.scale.reports.full);
+        const before=retainedInventory(current.root),retained=current.data.manifest.scoreRecords.slice(1).map(r=>current.s.getRecord(key(r)));mode='retire';reportEqual(await analyzeFixtureScoreReplay(current.options),frozenScale.reports.full);
         mode='none';const after=retainedInventory(current.root),removed=[r.outputPath,...current.refs[0].map(r=>r.path)];assert.deepEqual(Object.keys(before).filter(p=>!(p in after)).sort(),removed.sort());for(const p in after)if(p!==path.relative(current.root,dbPath(current.root)))assert.deepEqual(after[p],before[p]);assert.deepEqual(current.data.manifest.scoreRecords.slice(1).map(r=>current.s.getRecord(key(r))),retained);
         assert.equal(current.s.getRecord(k).kind,'retired');const report=await analyzeFixtureScoreReplay({...current.options,scoreFingerprints:[r.fingerprint]});assert.ok(report.findings.some(f=>f.rule==='score.record-selection'&&f.verdict==='unknown'));
         await current.s.withWriter(()=>{});console.log(JSON.stringify({phase,schema,passed:true}));

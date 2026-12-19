@@ -20,7 +20,7 @@ const dependencyFiles = ['tools/historical-index.js', 'tools/replay-analysis.js'
     'src/debug/build-id.js'];
 
 function fixture(t) {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'historical-index-'));
+    const root = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'historical-index-'));
     t.after(() => fs.rmSync(root, { recursive: true, force: true }));
     fs.mkdirSync(path.join(root, 'replay_logs'));
     for (const file of dependencyFiles) {
