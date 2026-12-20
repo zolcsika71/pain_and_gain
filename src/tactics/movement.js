@@ -634,7 +634,14 @@ export function preserveRetreatHealing(friends, enemies, plans, spacing, exclude
             (!original || retreatSupportRange(original, enemy) > 1)) &&
             !ranged.some(enemy => retreatSupportRange(p, enemy) <= 3 &&
                 (!original || retreatSupportRange(original, enemy) > 3));
-        const accepts = p => keepsContact(p) && allies.every(ally => retreatSupportRange(p, ally) <= rangedHealRange) && noWorse(p);
+        // Pressure options already preserve these bands in healerRetreat.
+        // An ordinary recovery step must also keep observed healing capacity.
+        const injuries = pressure ? [] : friends.filter(ally => ally.id !== healer.id && ally.my &&
+            ally.exists !== false && ally.hits > 0 && ally.hits < ally.hitsMax &&
+            retreatSupportRange(healer, ally) <= rangedHealRange);
+        const accepts = p => keepsContact(p) && allies.every(ally => retreatSupportRange(p, ally) <= rangedHealRange) &&
+            injuries.every(ally => retreatSupportRange(p, ally) <=
+                (retreatSupportRange(healer, ally) <= 1 ? 1 : rangedHealRange)) && noWorse(p);
         const hold = !pressure && accepts(healer);
         const steps = [];
         if (!hold && typeof healer.move === 'function') {

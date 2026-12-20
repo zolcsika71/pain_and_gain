@@ -594,6 +594,81 @@ function requestedPosition(creep) {
     return {x: creep.x + dx, y: creep.y + dy};
 }
 
+function competingRetreatInjuries({criticalX = 9, criticalY = 10, backup = false, reversed = false,
+    fatigue = 0, alternative = false} = {}) {
+    const h = unit('healer', 10, 10, ['heal', 'move'], {fatigue});
+    const r = unit('ranged', 13, 10, ['ranged_attack', 'move'], {hits: 85});
+    const critical = unit('critical', criticalX, criticalY, ['move'], {hits: 10});
+    const enemy = unit('enemy', 13, 9, ['attack', 'move'], {my: false});
+    const second = backup ? unit('backup', 10, 12, ['heal', 'move']) : null;
+    const escape = {x: 14, y: 11};
+    const east = {x: 11, y: 10};
+    const backupStep = {x: 11, y: 12};
+    const plain = [escape, east];
+    if (backup) plain.push(backupStep);
+    if (alternative) plain.push({x: 11, y: 9});
+    const friends = [h, r, critical];
+    if (second) friends.push(second);
+    if (reversed) friends.reverse();
+    const w = {h, r, friends, enemies: [enemy], flag: {x: 20, y: 20}, spacing: {
+        creeps: [...friends, enemy], terrainAt: p => plain.some(cell => range(cell, p) === 0) ? 0 : 1,
+    }};
+    return {w, critical, second, escape, east, backupStep};
+}
+
+for (const [criticalX, method] of [[9, 'heal'], [7, 'rangedHeal']]) {
+    for (const [backup, reversed] of [[false, false], [true, false], [true, true]]) {
+        test(`ordinary recovery keeps ${method} for a competing injury (backup ${backup}, reversed ${reversed})`, t => {
+            const {w, critical, second, escape, backupStep} = competingRetreatInjuries({criticalX, backup, reversed});
+            const first = tick(w);
+            assert.deepEqual(first.requested, {method: 'moveTo', id: null, ...escape});
+            assert.deepEqual(first.healing.map(({method, id}) => ({method, id})), [{method, id: critical.id}]);
+            const healerDestination = requestedPosition(w.h);
+            const backupDestination = second && requestedPosition(second);
+            Object.assign(w.h, healerDestination);
+            if (second) Object.assign(second, backupDestination);
+            Object.assign(w.r, escape);
+            const next = tick(w);
+            const healing = next.healing.map(({method, id}) => ({method, id}));
+            t.diagnostic(JSON.stringify({healerDestination, nextHealing: healing}));
+            assert.deepEqual(healing, [{method, id: critical.id}]);
+            assert.deepEqual(healerDestination, {x: 10, y: 10});
+            if (second) {
+                assert.deepEqual(backupDestination, criticalX === 9 ? backupStep : {x: 10, y: 12});
+                assert.equal(band(second, critical), 3);
+                assert.equal(band(second, w.r), criticalX === 9 ? 3 : null);
+            }
+        });
+    }
+}
+
+test('ordinary recovery skips an earlier unsafe square and uses the next square preserving direct healing', () => {
+    const {w, critical, escape, east} = competingRetreatInjuries({criticalX: 10, criticalY: 11, alternative: true});
+    assert.equal(band({x: 11, y: 9}, critical), 3);
+    assert.equal(band(east, critical), 1);
+    const first = tick(w);
+    assert.deepEqual(first.requested, {method: 'moveTo', id: null, ...escape});
+    assert.deepEqual(requestedPosition(w.h), east);
+    Object.assign(w.h, east);
+    Object.assign(w.r, escape);
+    const next = tick(w);
+    assert.equal(band(w.h, w.r), 3);
+    assert.deepEqual(next.healing.map(({method, id}) => ({method, id})), [{method: 'heal', id: critical.id}]);
+});
+
+test('a fatigued healer keeps direct healing while a second healer safely follows the escape', () => {
+    const {w, critical, second, escape, backupStep} = competingRetreatInjuries({backup: true, reversed: true, fatigue: 1});
+    const first = tick(w);
+    assert.deepEqual(first.requested, {method: 'moveTo', id: null, ...escape});
+    assert.equal(first.healerMove, null);
+    assert.deepEqual(requestedPosition(second), backupStep);
+    Object.assign(second, backupStep);
+    Object.assign(w.r, escape);
+    const next = tick(w);
+    assert.deepEqual(next.healing.map(({method, id}) => ({method, id})), [{method: 'heal', id: critical.id}]);
+    assert.equal(band(second, w.r), 3);
+});
+
 for (const order of healerOrders) test(`three ordinary healers recover distinct allies from observed positions: ${order}`, () => {
     const {w, healers, allies, cells} = threeHealerRecovery(order);
     const before = JSON.stringify(w.friends.map(({calls, ...c}) => c));
