@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {createHash} from 'node:crypto';
-import {spawnSync} from 'node:child_process';
+import {spawn,ChildProcess} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {verifyBuildId} from './build-id.js';
 
@@ -36,20 +36,28 @@ function saveReceipt(output,receipt){
 }
 
 function withStorageLock(parent,work){
-    // An interrupted owner deliberately blocks new admission until reviewed.
+    // An interrupted or unconfirmed owner deliberately blocks new admission.
     const lock=path.join(parent,'.cohort-storage.lock');
     try{fs.mkdirSync(lock,{mode:0o700});}
     catch(error){
         if(error.code==='EEXIST')throw Error('Cohort storage lock already exists; verify its owner before retrying');
         throw error;
     }
-    const previous=fs.lstatSync(lock);
-    try{return work();}finally{
-        const current=fs.lstatSync(lock);
-        if(!current.isDirectory()||current.dev!==previous.dev||current.ino!==previous.ino)
+    const previous=fs.lstatSync(lock),owner=path.join(lock,'owner.json');
+    durableRecord(owner,{pid:process.pid,startedAt:new Date().toISOString()});
+    const ownerIdentity=fs.lstatSync(owner);let retained=false;
+    const release=()=>{
+        if(retained)return;
+        const current=fs.lstatSync(lock),record=fs.lstatSync(owner);
+        if(!current.isDirectory()||current.dev!==previous.dev||current.ino!==previous.ino||
+            !record.isFile()||record.dev!==ownerIdentity.dev||record.ino!==ownerIdentity.ino)
             throw Error('Cohort storage lock identity changed');
-        fs.rmdirSync(lock);
-    }
+        fs.unlinkSync(owner);fs.rmdirSync(lock);syncPath(parent);
+    };
+    let result;
+    try{result=work(()=>{retained=true;});}catch(error){release();throw error;}
+    if(result&&typeof result.then==='function')return result.finally(release);
+    release();return result;
 }
 
 function ownedScratch(output){
@@ -221,27 +229,124 @@ function priorSteps(file,current,commands){
     });
 }
 
-function runStage(command,root,env,execute){
-    const started=performance.now(),limit=4*1024*1024,out={stdout:'',stderr:'',status:0,signal:null,error:null};
+function spawnCommand(file,args,{timeout,maxBuffer,encoding,...options}){
+    // The controller owns deadlines and the whole group; native spawn timeout
+    // would signal only the direct child and cannot establish quiescence.
+    return spawn(file,args,options);
+}
+
+function runCommand(item,root,env,execute,timeout,maxBuffer,signal){
+    return new Promise(resolve=>{
+        let child,pid,status=null,exitSignal=null,error=null,closed=false,exitSeen=false,settled=false,stopping=false;
+        let timer,killTimer,reapTimer,poll,drainTimer,terminationReason=null,groupExitObserved=false,lastProbeError=null;
+        const parts={stdout:[],stderr:[]};let bytes=0;
+        const note=message=>{error??=Error(message);};
+        const groupStatus=()=>{
+            if(groupExitObserved||!Number.isSafeInteger(pid)||pid<=0)return 'gone';
+            try{process.kill(-pid,0);return 'alive';}catch(cause){
+                if(cause.code==='ESRCH'){groupExitObserved=true;return 'gone';}
+                // A dying group may transiently report EPERM. Unknown neither
+                // fails an otherwise clean command nor authorizes a signal.
+                lastProbeError=cause.code??'unknown';return 'unknown';
+            }
+        };
+        const signalGroup=name=>{
+            if(groupStatus()!=='alive')return;
+            try{process.kill(-pid,name);}catch(cause){if(cause.code==='ESRCH')groupExitObserved=true;else note('Process group signal failed: '+cause.code);}
+        };
+        const finish=confirmed=>{
+            if(settled)return;settled=true;
+            for(const handle of [timer,killTimer,reapTimer,drainTimer])clearTimeout(handle);
+            clearInterval(poll);signal?.removeEventListener('abort',cancel);
+            if(!confirmed){
+                note('Process group exit unconfirmed; storage lock retained');
+                if(child instanceof ChildProcess){child.stdout?.destroy();child.stderr?.destroy();child.unref();}
+            }
+            resolve({status,signal:exitSignal,error,stdout:Buffer.concat(parts.stdout),stderr:Buffer.concat(parts.stderr),
+                quiescent:confirmed,process:pid?{pid,processGroup:pid,exitSeen,closed,groupExitConfirmed:groupExitObserved,exitConfirmed:confirmed,terminationReason,lastProbeError}:null});
+        };
+        const confirm=()=>{
+            // Disappearance is terminal even while a pipe is still open. Never
+            // act on this numeric group again after observing ESRCH.
+            const state=groupStatus();
+            if(closed&&state==='gone'){finish(true);return true;}
+            if(exitSeen&&state==='alive'&&!stopping&&!drainTimer){
+                // Let naturally exiting Node workers drain before classifying
+                // a zero-exit leader's remaining group as abandoned descendants.
+                drainTimer=setTimeout(()=>{
+                    drainTimer=null;
+                    if(groupStatus()==='alive')stop('Command exited with unfinished descendants');
+                },100);
+            }
+            return false;
+        };
+        const stop=reason=>{
+            if(settled)return;note(reason);if(stopping)return;stopping=true;terminationReason=reason;
+            clearTimeout(drainTimer);
+            signalGroup('SIGTERM');
+            killTimer=setTimeout(()=>{
+                signalGroup('SIGKILL');
+                reapTimer=setTimeout(()=>{if(!confirm())finish(false);},3000);
+            },2000);
+        };
+        const cancel=()=>stop('Command interrupted');
+        const capture=(channel,chunk)=>{
+            const buffer=Buffer.from(chunk),kept=buffer.subarray(0,Math.max(0,maxBuffer-bytes));
+            if(kept.length){parts[channel].push(kept);bytes+=kept.length;}
+            if(kept.length!==buffer.length)stop('Stage output buffer exceeded');
+        };
+        try{child=execute(item.file,item.args,{cwd:root,env,encoding:'utf8',timeout,maxBuffer,
+            detached:true,stdio:['ignore','pipe','pipe']});}
+        catch(cause){error=cause;closed=true;finish(true);return;}
+        if(!(child instanceof ChildProcess)){
+            if(child.pid!==undefined){
+                note('Unowned PID returned by synchronous executor; storage lock retained');
+                closed=true;finish(false);return;
+            }
+            // Preserve result-only test doubles, without trusting a supplied PID.
+            // Only native detached children returned by the spawn seam are owned.
+            status=child.status;exitSignal=child.signal??null;error=child.error??null;closed=true;exitSeen=true;
+            capture('stdout',child.stdout??'');capture('stderr',child.stderr??'');
+            if(confirm())return;
+        }else{
+            pid=child.pid;
+            child.stdout?.on('data',chunk=>capture('stdout',chunk));
+            child.stderr?.on('data',chunk=>capture('stderr',chunk));
+            for(const stream of [child.stdout,child.stderr])stream?.on('error',cause=>stop('Command output failed: '+cause.code));
+            child.once('error',cause=>{error??=cause;});
+            child.once('exit',(code,why)=>{
+                status=code;exitSignal=why;exitSeen=true;
+                confirm();
+            });
+            child.once('close',()=>{closed=true;confirm();});
+        }
+        timer=setTimeout(()=>stop('Stage timed out'),timeout);
+        poll=setInterval(confirm,20);
+        signal?.addEventListener('abort',cancel,{once:true});if(signal?.aborted)cancel();
+    });
+}
+
+async function runStage(command,root,env,execute,stageTimeoutMs,signal){
+    const started=performance.now(),limit=4*1024*1024,out={stdout:Buffer.alloc(0),stderr:Buffer.alloc(0),status:0,signal:null,error:null,quiescent:true,processes:[]};
     let bytes=0;
     for(const item of command){
-        const remaining=120000-(performance.now()-started);
+        const remaining=stageTimeoutMs-(performance.now()-started);
         if(remaining<=0){out.error=Error('Stage timed out');out.status=null;break;}
-        const result=execute(item.file,item.args,{cwd:root,env,encoding:'utf8',
-            timeout:Math.max(1,Math.ceil(remaining)),maxBuffer:limit});
+        if(signal?.aborted){out.error=Error('Command interrupted');out.status=null;break;}
+        const result=await runCommand(item,root,env,execute,Math.max(1,Math.ceil(remaining)),limit-bytes,signal);
         for(const channel of ['stdout','stderr']){
-            const buffer=Buffer.from(result[channel]??''),kept=buffer.subarray(0,Math.max(0,limit-bytes));
-            out[channel]+=kept.toString();bytes+=kept.length;
-            if(kept.length!==buffer.length)out.error=Error('Stage output buffer exceeded');
+            const buffer=result[channel];out[channel]=Buffer.concat([out[channel],buffer]);bytes+=buffer.length;
         }
-        out.status=result.status;out.signal=result.signal??null;out.error??=result.error??null;
-        if(out.status!==0||out.signal||out.error)break;
+        out.status=result.status;out.signal=result.signal;out.error=result.error;out.quiescent=result.quiescent;
+        if(result.process)out.processes.push(result.process);
+        if(out.status!==0||out.signal||out.error||!out.quiescent)break;
     }
     return out;
 }
 
-export function runQualification({root=repository,output,reuse=null,
-    execute=spawnSync,env=process.env}={}){
+export async function runQualification({root=repository,output,reuse=null,
+    execute=spawnCommand,env=process.env,stageTimeoutMs=120000,signal}={}){
+    if(!Number.isSafeInteger(stageTimeoutMs)||stageTimeoutMs<=0||stageTimeoutMs>120000)throw Error('Stage timeout must be at most 120 seconds');
     root=fs.realpathSync(root);
     if(!path.isAbsolute(output??'')||path.resolve(output)!==output||inside(root,output))
         throw Error('Use a new absolute output directory outside the repository');
@@ -260,7 +365,7 @@ export function runQualification({root=repository,output,reuse=null,
         if(reuse){receipt.reuse={path:path.resolve(reuse),sha256:regular(path.resolve(reuse)).sha256};
             if(!cached)receipt.reuseMiss='source, tools, tests or environment changed';}
         if(cached)receipt.mode='reused';
-        const runCommands=()=>{
+        const runCommands=async(retainLock=()=>{})=>{
           const scratch=cached?null:admitScratch(output);
           const runEnv=scratch?{...childEnv,TMPDIR:scratch.scratch,TMP:scratch.scratch,TEMP:scratch.scratch}:childEnv;
           if(scratch){
@@ -269,25 +374,29 @@ export function runQualification({root=repository,output,reuse=null,
           }
           for(let i=0;i<commands.length;i++){
             const {name,command}=commands[i],before=performance.now();
-            const result=cached?null:runStage(command,root,runEnv,execute);
+            const result=cached?null:await runStage(command,root,runEnv,execute,stageTimeoutMs,signal);
+            if(!cached&&!result.quiescent){retainLock();receipt.storage.exitUnconfirmed=true;}
             const step={name,command,executed:!cached,elapsedMs:cached?0:performance.now()-before,
                 exitCode:cached?0:result.status,signal:cached?null:result.signal??null,
-                error:cached?null:result.error?.message??null,outputComplete:cached?true:!result.error&&!result.signal,logs:{}};
+                error:cached?null:result.error?.message??null,processes:cached?[]:result.processes,exitConfirmed:cached?true:result.quiescent,outputComplete:cached?true:!result.error&&!result.signal,logs:{}};
             if(cached)step.originalElapsedMs=cached[i].step.originalElapsedMs??cached[i].step.elapsedMs;
+            receipt.steps.push(step);
             for(const channel of ['stdout','stderr']){
                 const bytes=cached?cached[i].logs[channel]:Buffer.from(result[channel]??'');
-                const file=`${name}.${channel}.log`;fs.writeFileSync(path.join(output,file),bytes,{mode:0o600});
+                const file=`${name}.${channel}.log`;
+                try{fs.writeFileSync(path.join(output,file),bytes,{mode:0o600});}
+                catch(error){step.outputComplete=false;throw error;}
                 step.logs[channel]={file,sha256:hash(bytes)};
             }
-            receipt.steps.push(step);save();
+            save();
             if(step.exitCode!==0||step.signal||step.error)throw Error(`${name} command failed; inspect its logs`);
             if(name==='cohort')step.counts=tapCounts(fs.readFileSync(path.join(output,'cohort.stdout.log'),'utf8'));
             if(identity(root,childEnv).digest!==current.digest)throw Error('Sources changed during qualification');
             if(scratch&&scratchBytes(scratch)>peakBytes)throw Error('Cohort scratch exceeded its reviewed peak');
           }
         };
-        if(cached)runCommands();
-        else withStorageLock(path.dirname(output),runCommands);
+        if(cached)await runCommands();
+        else await withStorageLock(path.dirname(output),runCommands);
         receipt.status='passed';
     }catch(error){receipt.status='failed';receipt.failure=error.message;}
     receipt.elapsedMs=performance.now()-started;receipt.finishedAt=new Date().toISOString();save();
@@ -306,7 +415,11 @@ if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.ur
             if(!path.isAbsolute(prior)||regular(prior).realpath!==prior)throw Error('Use a canonical review file');
             console.log(JSON.stringify(recordScratchReview(output,JSON.parse(fs.readFileSync(prior,'utf8')))));
         }else{
-            const receipt=runQualification({output,reuse:prior});
+            const controller=new AbortController(),interrupt=()=>controller.abort();
+            process.on('SIGINT',interrupt);process.on('SIGTERM',interrupt);
+            let receipt;
+            try{receipt=await runQualification({output,reuse:prior,signal:controller.signal});}
+            finally{process.removeListener('SIGINT',interrupt);process.removeListener('SIGTERM',interrupt);}
             console.log(JSON.stringify({status:receipt.status,mode:receipt.mode,elapsedMs:receipt.elapsedMs,
                 receipt:path.join(output,'receipt.json'),failure:receipt.failure??null}));
             if(receipt.status!=='passed')process.exitCode=1;

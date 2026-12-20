@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {createHash} from 'node:crypto';
+import {spawn} from 'node:child_process';
 import {runQualification,tapCounts,recordScratchReview} from '../../tools/qualify-opening-cohort.js';
 import {generateBuildId} from '../../tools/build-id.js';
 
@@ -24,8 +25,8 @@ function fixture(t){
     return {base,root,env,calls,execute,options:()=>({root,env,execute,output:path.join(base,`run${++next}`)})};
 }
 
-test('one batch runs tests then existing checks, records durations/logs and strips source overrides',t=>{
-    const f=fixture(t),o=f.options(),r=runQualification(o);
+test('one batch runs tests then existing checks, records durations/logs and strips source overrides',async t=>{
+    const f=fixture(t),o=f.options(),r=await runQualification(o);
     assert.equal(r.status,'passed');assert.equal(r.mode,'executed');assert.equal(f.calls.length,3);
     assert.deepEqual(f.calls[0].args.slice(-2),['tests/unit/opening-melee-cohort.test.js','tests/unit/opening-melee-cohort-flow.test.js']);
     assert.deepEqual(f.calls[1].args,['tools/build-id.js','check']);
@@ -39,100 +40,100 @@ test('one batch runs tests then existing checks, records durations/logs and stri
     assert(!fs.readFileSync(path.join(o.output,'receipt.json'),'utf8').includes('/must/not/be/imported'));
 });
 
-test('a failing command stops the batch without retrying or running checks',t=>{
+test('a failing command stops the batch without retrying or running checks',async t=>{
     const f=fixture(t);let calls=0;
-    const r=runQualification({...f.options(),execute:()=>{calls++;return {status:1,stdout:'failure detail',stderr:'bad input'};}});
+    const r=await runQualification({...f.options(),execute:()=>{calls++;return {status:1,stdout:'failure detail',stderr:'bad input'};}});
     assert.equal(r.status,'failed');assert.equal(calls,1);assert.equal(r.steps.length,1);
     assert.match(r.failure,/cohort command failed/);
 });
 
-test('exit0 with missing, zero or skipped TAP coverage cannot pass qualification',t=>{
+test('exit0 with missing, zero or skipped TAP coverage cannot pass qualification',async t=>{
     const f=fixture(t);
     for(const output of ['',tap.replace('# tests 2','# tests 0'),tap.replace('# pass 2','# pass 1').replace('# skipped 0','# skipped 1')]){
-        let calls=0;const r=runQualification({...f.options(),execute:()=>{calls++;return {status:0,stdout:output,stderr:''};}});
+        let calls=0;const r=await runQualification({...f.options(),execute:()=>{calls++;return {status:0,stdout:output,stderr:''};}});
         assert.equal(r.status,'failed');assert.equal(calls,1);
     }
     assert.throws(()=>tapCounts(tap+tap),/ambiguous/);
 });
 
-test('a timed out child is a recorded failure, never a successful empty result',t=>{
-    const f=fixture(t),r=runQualification({...f.options(),execute:()=>({status:null,signal:'SIGTERM',error:Error('ETIMEDOUT'),stdout:tap,stderr:''})});
+test('a timed out child is a recorded failure, never a successful empty result',async t=>{
+    const f=fixture(t),r=await runQualification({...f.options(),execute:()=>({status:null,signal:'SIGTERM',error:Error('ETIMEDOUT'),stdout:tap,stderr:''})});
     assert.equal(r.status,'failed');assert.equal(r.steps.length,1);assert.equal(r.steps[0].signal,'SIGTERM');
 });
 
-test('source changes during execution invalidate the result before the next command',t=>{
+test('source changes during execution invalidate the result before the next command',async t=>{
     const f=fixture(t);let calls=0;
-    const r=runQualification({...f.options(),execute:(...args)=>{calls++;fs.appendFileSync(path.join(f.root,'tools/check.js'),'// changed\n');return f.execute(...args);}});
+    const r=await runQualification({...f.options(),execute:(...args)=>{calls++;fs.appendFileSync(path.join(f.root,'tools/check.js'),'// changed\n');return f.execute(...args);}});
     assert.equal(r.status,'failed');assert.match(r.failure,/Sources changed/);assert.equal(calls,1);
 });
 
-test('an intact passing receipt reuses logs with zero child executions and honest timing',t=>{
-    const f=fixture(t),first=f.options(),a=runQualification(first);assert.equal(a.status,'passed');
-    let calls=0;const b=runQualification({...f.options(),reuse:path.join(first.output,'receipt.json'),execute:()=>{calls++;throw Error('must not execute');}});
+test('an intact passing receipt reuses logs with zero child executions and honest timing',async t=>{
+    const f=fixture(t),first=f.options(),a=await runQualification(first);assert.equal(a.status,'passed');
+    let calls=0;const b=await runQualification({...f.options(),reuse:path.join(first.output,'receipt.json'),execute:()=>{calls++;throw Error('must not execute');}});
     assert.equal(b.status,'passed');assert.equal(b.mode,'reused');assert.equal(calls,0);
     assert(b.steps.every(s=>!s.executed&&s.elapsedMs===0&&s.originalElapsedMs>=0));
     assert.deepEqual(b.steps[0].counts,a.steps[0].counts);
 });
 
-test('changed source invalidates reuse and runs the current batch',t=>{
-    const f=fixture(t),first=f.options();runQualification(first);f.calls.length=0;
+test('changed source invalidates reuse and runs the current batch',async t=>{
+    const f=fixture(t),first=f.options();await runQualification(first);f.calls.length=0;
     fs.appendFileSync(path.join(f.root,'tests/unit/opening-melee-cohort.test.js'),'// new coverage\n');
-    const r=runQualification({...f.options(),reuse:path.join(first.output,'receipt.json')});
+    const r=await runQualification({...f.options(),reuse:path.join(first.output,'receipt.json')});
     assert.equal(r.status,'passed');assert.equal(r.mode,'executed');assert.equal(f.calls.length,3);assert(r.reuseMiss);
 });
 
-test('locale changes invalidate reuse; ignored source overrides do not',t=>{
-    const f=fixture(t),first=f.options();runQualification(first);f.calls.length=0;
-    const r=runQualification({...f.options(),reuse:path.join(first.output,'receipt.json'),env:{...f.env,LANG:'en_US.UTF-8'}});
+test('locale changes invalidate reuse; ignored source overrides do not',async t=>{
+    const f=fixture(t),first=f.options();await runQualification(first);f.calls.length=0;
+    const r=await runQualification({...f.options(),reuse:path.join(first.output,'receipt.json'),env:{...f.env,LANG:'en_US.UTF-8'}});
     assert.equal(r.mode,'executed');assert.equal(f.calls.length,3);
-    const s=runQualification({...f.options(),reuse:path.join(first.output,'receipt.json'),env:{...f.env,PAG_OPENING_COHORT_BASELINE:'different'}});
+    const s=await runQualification({...f.options(),reuse:path.join(first.output,'receipt.json'),env:{...f.env,PAG_OPENING_COHORT_BASELINE:'different'}});
     assert.equal(s.mode,'reused');
 });
 
-test('tampered cached logs or a failing receipt are refused without executing commands',t=>{
-    const f=fixture(t),first=f.options();runQualification(first);f.calls.length=0;
+test('tampered cached logs or a failing receipt are refused without executing commands',async t=>{
+    const f=fixture(t),first=f.options();await runQualification(first);f.calls.length=0;
     fs.appendFileSync(path.join(first.output,'cohort.stdout.log'),'tamper');
-    const r=runQualification({...f.options(),reuse:path.join(first.output,'receipt.json')});
+    const r=await runQualification({...f.options(),reuse:path.join(first.output,'receipt.json')});
     assert.equal(r.status,'failed');assert.match(r.failure,/integrity/);assert.equal(f.calls.length,0);
     const p=path.join(first.output,'receipt.json'),v=JSON.parse(fs.readFileSync(p));v.status='failed';fs.writeFileSync(p,JSON.stringify(v));
-    const s=runQualification({...f.options(),reuse:p});assert.equal(s.status,'failed');assert.match(s.failure,/passing local receipt/);
+    const s=await runQualification({...f.options(),reuse:p});assert.equal(s.status,'failed');assert.match(s.failure,/passing local receipt/);
 });
 
-test('existing output directories and symlinked inputs are not overwritten or reused',t=>{
+test('existing output directories and symlinked inputs are not overwritten or reused',async t=>{
     const f=fixture(t),o=f.options();fs.mkdirSync(o.output);fs.writeFileSync(path.join(o.output,'keep'),'original');
-    assert.throws(()=>runQualification(o),/EEXIST/);assert.equal(fs.readFileSync(path.join(o.output,'keep'),'utf8'),'original');
+    await assert.rejects(()=>runQualification(o),/EEXIST/);assert.equal(fs.readFileSync(path.join(o.output,'keep'),'utf8'),'original');
     fs.symlinkSync(path.join(f.root,'tools/check.js'),path.join(f.root,'tools/alias.js'));
-    const r=runQualification(f.options());assert.equal(r.status,'failed');assert.match(r.failure,/symlink/);
+    const r=await runQualification(f.options());assert.equal(r.status,'failed');assert.match(r.failure,/symlink/);
 });
 
-test('a stale runtime build fails before any test process starts',t=>{
+test('a stale runtime build fails before any test process starts',async t=>{
     const f=fixture(t);fs.appendFileSync(path.join(f.root,'src/main.mjs'),'// stale\n');
-    const r=runQualification(f.options());assert.equal(r.status,'failed');assert.equal(f.calls.length,0);assert.match(r.failure,/Stale/);
+    const r=await runQualification(f.options());assert.equal(r.status,'failed');assert.equal(f.calls.length,0);assert.match(r.failure,/Stale/);
 });
 
-test('package check cannot silently expand into a native or arbitrary command',t=>{
+test('package check cannot silently expand into a native or arbitrary command',async t=>{
     const f=fixture(t);fs.writeFileSync(path.join(f.root,'package.json'),'{"scripts":{"check":"node tools/arena-evaluation.js collect"}}');
-    const r=runQualification(f.options());assert.equal(r.status,'failed');assert.equal(f.calls.length,0);
+    const r=await runQualification(f.options());assert.equal(r.status,'failed');assert.equal(f.calls.length,0);
     assert.match(r.failure,/build\/syntax-only/);
 });
 
-test('npm lifecycle hooks are never dispatched by the direct check batch',t=>{
+test('npm lifecycle hooks are never dispatched by the direct check batch',async t=>{
     const f=fixture(t),p=path.join(f.root,'package.json'),v=JSON.parse(fs.readFileSync(p));
     v.scripts.precheck='unapproved-native-action';v.scripts.postcheck='another-unapproved-action';fs.writeFileSync(p,JSON.stringify(v));
-    const r=runQualification(f.options());assert.equal(r.status,'passed');assert.equal(f.calls.length,3);
+    const r=await runQualification(f.options());assert.equal(r.status,'passed');assert.equal(f.calls.length,3);
     assert(f.calls.every(c=>c.file===process.execPath&&!c.args.some(a=>a.includes('unapproved'))));
 });
 
-test('a cached identity cannot be changed while retaining its previous digest',t=>{
-    const f=fixture(t),o=f.options();runQualification(o);f.calls.length=0;
+test('a cached identity cannot be changed while retaining its previous digest',async t=>{
+    const f=fixture(t),o=f.options();await runQualification(o);f.calls.length=0;
     const p=path.join(o.output,'receipt.json'),v=JSON.parse(fs.readFileSync(p));v.identity.nodeVersion='forged';fs.writeFileSync(p,JSON.stringify(v));
-    const r=runQualification({...f.options(),reuse:p});assert.equal(r.status,'failed');assert.match(r.failure,/identity integrity/);assert.equal(f.calls.length,0);
+    const r=await runQualification({...f.options(),reuse:p});assert.equal(r.status,'failed');assert.match(r.failure,/identity integrity/);assert.equal(f.calls.length,0);
 });
 
-test('reuse rejects an aliased receipt before parsing its contents',t=>{
+test('reuse rejects an aliased receipt before parsing its contents',async t=>{
     const f=fixture(t),real=path.join(f.base,'artifact');fs.mkdirSync(real);fs.writeFileSync(path.join(real,'receipt.json'),'not JSON');
     fs.symlinkSync(real,path.join(f.base,'alias'));
-    const r=runQualification({...f.options(),reuse:path.join(f.base,'alias/receipt.json')});
+    const r=await runQualification({...f.options(),reuse:path.join(f.base,'alias/receipt.json')});
     assert.equal(r.status,'failed');assert.match(r.failure,/canonical/);assert.equal(f.calls.length,0);
 });
 
@@ -141,9 +142,9 @@ function approvedReview(output){
         receiptSha256:createHash('sha256').update(fs.readFileSync(path.join(output,'receipt.json'))).digest('hex')};
 }
 
-test('passing scratch is disposed only when a bound review is recorded, and reuse still works',t=>{
+test('passing scratch is disposed only when a bound review is recorded, and reuse still works',async t=>{
     const f=fixture(t),o=f.options();
-    const result=runQualification({...o,execute:(...args)=>{
+    const result=await runQualification({...o,execute:(...args)=>{
         const scratch=args[2].env.TMPDIR;
         assert.equal(scratch,path.join(o.output,'scratch'));
         assert.equal(args[2].env.TMP,scratch);
@@ -160,26 +161,26 @@ test('passing scratch is disposed only when a bound review is recorded, and reus
     assert.equal(recordScratchReview(o.output,approvedReview(o.output)).status,'already-disposed');
     assert(fs.existsSync(path.join(o.output,'scratch-review.json')));
     assert(fs.existsSync(path.join(o.output,'scratch-disposition.json')));
-    const reuse=runQualification({...f.options(),reuse:path.join(o.output,'receipt.json'),
+    const reuse=await runQualification({...f.options(),reuse:path.join(o.output,'receipt.json'),
         execute:()=>{throw Error('must not execute');}});
     assert.equal(reuse.mode,'reused');
 });
 
-test('admission rejects low space before executing any child',t=>{
+test('admission rejects low space before executing any child',async t=>{
     const f=fixture(t);
     t.mock.method(fs,'statfsSync',()=>({bavail:1n,bsize:4096n}));
-    const r=runQualification(f.options());
+    const r=await runQualification(f.options());
     assert.equal(r.status,'failed');
     assert.match(r.failure,/Insufficient space/);
     assert.equal(f.calls.length,0);
 });
 
-test('interrupted scratch is preserved and new attempts stop at the retention cap',t=>{
+test('interrupted scratch is preserved and new attempts stop at the retention cap',async t=>{
     const f=fixture(t);
     let launches=0;
     for(let i=0;i<8;i++){
         const o=f.options();
-        const r=runQualification({...o,execute:(_file,_args,{env})=>{
+        const r=await runQualification({...o,execute:(_file,_args,{env})=>{
             launches++;
             fs.writeFileSync(path.join(env.TMPDIR,'witness.txt'),`interrupted ${i}`);
             return {status:null,signal:'SIGTERM',stdout:'',stderr:''};
@@ -188,16 +189,16 @@ test('interrupted scratch is preserved and new attempts stop at the retention ca
         assert.throws(()=>recordScratchReview(o.output,approvedReview(o.output)),/passing receipt/);
         assert(fs.existsSync(path.join(o.output,'scratch/witness.txt')));
     }
-    const r=runQualification(f.options());
+    const r=await runQualification(f.options());
     assert.equal(r.status,'failed');
     assert.match(r.failure,/retention cap/);
     assert.equal(launches,8);
     assert.equal(f.calls.length,0);
 });
 
-test('disposition fails closed on a symlink added to scratch after completion',t=>{
+test('disposition fails closed on a symlink added to scratch after completion',async t=>{
     const f=fixture(t),o=f.options();
-    assert.equal(runQualification(o).status,'passed');
+    assert.equal((await runQualification(o)).status,'passed');
     const original=path.join(f.base,'original');
     fs.writeFileSync(original,'preserved');
     fs.symlinkSync(original,path.join(o.output,'scratch/link'));
@@ -206,12 +207,223 @@ test('disposition fails closed on a symlink added to scratch after completion',t
     assert(fs.lstatSync(path.join(o.output,'scratch/link')).isSymbolicLink());
 });
 
-test('pre-existing storage lock blocks children and remains present',t=>{
+test('pre-existing storage lock blocks children and remains present',async t=>{
     const f=fixture(t),lock=path.join(f.base,'.cohort-storage.lock');
     fs.mkdirSync(lock);
-    const r=runQualification(f.options());
+    const r=await runQualification(f.options());
     assert.equal(r.status,'failed');
     assert.match(r.failure,/lock already exists/);
     assert.equal(f.calls.length,0);
     assert(fs.existsSync(lock));
+});
+
+
+const wait = ms => new Promise(resolve=>setTimeout(resolve,ms));
+function alive(pid){try{process.kill(pid,0);return true;}catch(error){if(error.code==='ESRCH')return false;throw error;}}
+async function waitFor(condition,timeout=6000){
+    const deadline=performance.now()+timeout;
+    while(!condition()){if(performance.now()>deadline)throw Error('Timed out waiting for fixture state');await wait(20);}
+}
+function realProcessFixture(t,mode='ignore'){
+    let dispose;
+    const f=fixture({after:fn=>{dispose=fn;}}),groups=[],descendants=[],goneGroups=new Set();
+    t.after(async()=>{
+        for(const entry of fs.readdirSync(f.base)){
+            const file=path.join(f.base,entry,'scratch/workers.json');
+            if(fs.existsSync(file)){const {runner,descendant}=JSON.parse(fs.readFileSync(file));if(!groups.includes(runner))groups.push(runner);descendants.push(descendant);}
+        }
+        for(const pid of groups){
+            if(goneGroups.has(pid))continue;
+            try{process.kill(-pid,0);process.kill(-pid,'SIGKILL');}catch(error){if(error.code!=='ESRCH')throw error;goneGroups.add(pid);}
+        }
+        await waitFor(()=>groups.every(pid=>{
+            if(goneGroups.has(pid))return true;
+            try{process.kill(-pid,0);return false;}catch(error){if(error.code==='ESRCH'){goneGroups.add(pid);return true;}throw error;}
+        }));
+        await waitFor(()=>descendants.every(pid=>!alive(pid)));
+        dispose();
+    });
+    fs.copyFileSync(new URL('../../tools/build-id.js',import.meta.url),path.join(f.root,'tools/build-id.js'));
+    const child=`const fs=require('node:fs');const path=require('node:path');const root=process.env.TMPDIR;
+        process.on('SIGTERM',()=>{fs.appendFileSync(path.join(root,'signals'),'TERM\\n');${mode==='delayed'?"setTimeout(()=>{fs.writeFileSync(path.join(root,'delayed-exit'),'done');process.exit(0);},300);":''}});
+        setInterval(()=>fs.appendFileSync(path.join(root,'heartbeat'),'x'),40);setTimeout(()=>process.exit(0),30000);`;
+    let source=`import test from 'node:test';import fs from 'node:fs';import path from 'node:path';import {spawn} from 'node:child_process';
+        const child=spawn(process.execPath,['-e',${JSON.stringify(child)}],{stdio:'ignore'});child.unref();
+        fs.writeFileSync(path.join(process.env.TMPDIR,'workers.json'),JSON.stringify({runner:process.ppid,worker:process.pid,descendant:child.pid}));
+        test('generated controlled worker',()=>{});${mode==='leader-exit'?'':'setInterval(()=>{},100);'}`;
+    if(mode==='normal')source="import test from 'node:test';test('generated controlled worker',()=>{});\n";
+    fs.writeFileSync(path.join(f.root,'tests/unit/opening-melee-cohort.test.js'),source);
+    fs.writeFileSync(path.join(f.root,'tests/unit/opening-melee-cohort-flow.test.js'),"import test from 'node:test';test('generated peer',()=>{});\n");
+    return {...f,groups,record(result){
+        for(const p of result.steps.flatMap(step=>step.processes??[]))if(p.exitConfirmed&&p.groupExitConfirmed)goneGroups.add(p.processGroup);
+        return result;
+    }};
+}
+
+test('real timed-out test descendants keep the storage lock until termination is confirmed',async t=>{
+    const f=realProcessFixture(t),options={...f.options(),execute:undefined,stageTimeoutMs:1500};
+    const pending=Promise.resolve(runQualification(options));
+    const scratch=path.join(options.output,'scratch'),workers=path.join(scratch,'workers.json'),lock=path.join(f.base,'.cohort-storage.lock');
+    await waitFor(()=>fs.existsSync(workers)&&fs.existsSync(path.join(scratch,'heartbeat')));
+    const {descendant}=JSON.parse(fs.readFileSync(workers));
+    assert(alive(descendant));
+    assert(fs.existsSync(lock),'lock must be held while the command family is live');
+    const result=f.record(await pending);
+    assert.equal(result.status,'failed');
+    assert(!alive(descendant),'timeout must stop the descendant before returning');
+    assert(!fs.existsSync(lock),'confirmed termination releases the owned lock');
+    assert(fs.existsSync(scratch),'failed scratch remains available for diagnosis');
+});
+
+
+test('native default executor excludes a concurrent run while a TERM-resistant group stops',async t=>{
+    const f=realProcessFixture(t),o={...f.options(),execute:undefined,stageTimeoutMs:1500};
+    const pending=runQualification(o),scratch=path.join(o.output,'scratch'),lock=path.join(f.base,'.cohort-storage.lock');
+    await waitFor(()=>fs.existsSync(path.join(scratch,'signals')));
+    const owner=fs.lstatSync(lock),record=JSON.parse(fs.readFileSync(path.join(lock,'owner.json')));
+    assert.equal(record.pid,process.pid);
+    const blocked=await runQualification({...f.options(),execute:undefined,stageTimeoutMs:1500});
+    assert.equal(blocked.status,'failed');assert.match(blocked.failure,/lock already exists/);
+    assert.equal(fs.lstatSync(lock).ino,owner.ino);
+    const result=f.record(await pending);
+    assert.equal(result.status,'failed');assert.match(result.steps[0].error,/timed out/);
+    assert.equal(result.steps.length,1);
+    assert(result.steps[0].processes.every(p=>p.exitSeen&&p.closed&&p.groupExitConfirmed&&p.exitConfirmed));
+    const heartbeat=fs.readFileSync(path.join(scratch,'heartbeat'));await wait(100);
+    assert.deepEqual(fs.readFileSync(path.join(scratch,'heartbeat')),heartbeat);
+    assert(!fs.existsSync(lock));
+});
+
+test('delayed TERM completion is awaited before releasing the storage lock',async t=>{
+    const f=realProcessFixture(t,'delayed'),o={...f.options(),execute:undefined,stageTimeoutMs:1500};
+    const pending=runQualification(o),scratch=path.join(o.output,'scratch'),lock=path.join(f.base,'.cohort-storage.lock');
+    await waitFor(()=>fs.existsSync(path.join(scratch,'signals')));
+    assert(fs.existsSync(lock));
+    const result=f.record(await pending);
+    assert.equal(result.status,'failed');assert(fs.existsSync(path.join(scratch,'delayed-exit')));
+    assert(result.steps[0].exitConfirmed);assert(!fs.existsSync(lock));
+});
+
+test('a zero-exit leader cannot pass with surviving descendants',async t=>{
+    const f=realProcessFixture(t,'leader-exit'),o={...f.options(),execute:undefined,stageTimeoutMs:5000};
+    const result=f.record(await runQualification(o));
+    assert.equal(result.status,'failed');assert.equal(result.steps[0].exitCode,0);
+    assert.match(result.steps[0].error,/unfinished descendants/);
+    assert(result.steps[0].exitConfirmed);
+    const {descendant}=JSON.parse(fs.readFileSync(path.join(o.output,'scratch/workers.json')));
+    assert(!alive(descendant));assert(!fs.existsSync(path.join(f.base,'.cohort-storage.lock')));
+});
+
+test('real successful qualification confirms every process and permits reviewed disposition',async t=>{
+    const f=realProcessFixture(t,'normal'),o={...f.options(),execute:undefined,stageTimeoutMs:5000};
+    const result=f.record(await runQualification(o));
+    assert.equal(result.status,'passed');assert.equal(result.steps[0].counts.pass,2);
+    const processes=result.steps.flatMap(step=>step.processes);assert.equal(processes.length,3);
+    assert(processes.every(p=>p.exitSeen&&p.closed&&p.groupExitConfirmed&&p.exitConfirmed));
+    assert(!fs.existsSync(path.join(f.base,'.cohort-storage.lock')));
+    assert.equal(recordScratchReview(o.output,approvedReview(o.output)).status,'disposed');
+});
+
+test('an unowned synchronous PID is never signaled and cannot release admission',async t=>{
+    const f=fixture(t),o=f.options(),calls=[];
+    const kill=t.mock.method(process,'kill',(...args)=>{calls.push(args);throw Error('must not inspect an unowned PID');});
+    const result=await runQualification({...o,execute:()=>({status:0,pid:process.pid,stdout:tap,stderr:''})});
+    kill.mock.restore();
+    assert.equal(result.status,'failed');assert.match(result.steps[0].error,/Unowned PID/);
+    assert.equal(result.steps[0].exitConfirmed,false);assert.equal(result.storage.exitUnconfirmed,true);
+    assert.deepEqual(calls,[]);assert(fs.existsSync(path.join(f.base,'.cohort-storage.lock/owner.json')));
+});
+
+test('unconfirmed termination retains its lock even when command-log persistence fails',async t=>{
+    const f=realProcessFixture(t),o={...f.options(),execute:undefined,stageTimeoutMs:1500};
+    const pending=runQualification(o),scratch=path.join(o.output,'scratch'),lock=path.join(f.base,'.cohort-storage.lock');
+    await waitFor(()=>fs.existsSync(path.join(scratch,'workers.json')));
+    const {runner,descendant}=JSON.parse(fs.readFileSync(path.join(scratch,'workers.json'))),nativeKill=process.kill.bind(process),nativeWrite=fs.writeFileSync;
+    let killSent=false;
+    const probing=t.mock.method(process,'kill',(pid,signal)=>{
+        if(pid===-runner&&signal===0&&killSent)throw Object.assign(Error('injected unknown group'),{code:'EPERM'});
+        const result=nativeKill(pid,signal);if(pid===-runner&&signal==='SIGKILL')killSent=true;return result;
+    });
+    const writing=t.mock.method(fs,'writeFileSync',(file,...args)=>{
+        if(file===path.join(o.output,'cohort.stdout.log'))throw Error('injected closeout failure');
+        return nativeWrite(file,...args);
+    });
+    let result;
+    try{result=f.record(await pending);}finally{probing.mock.restore();writing.mock.restore();}
+    assert.equal(result.status,'failed');assert.match(result.failure,/injected closeout failure/);
+    assert(killSent);assert.equal(result.storage.exitUnconfirmed,true);assert.equal(result.steps[0].exitConfirmed,false);
+    assert.equal(result.steps[0].outputComplete,false);
+    assert(!alive(descendant));assert(fs.existsSync(lock));
+    const blocked=await runQualification({...f.options(),execute:undefined});
+    assert.equal(blocked.status,'failed');assert.match(blocked.failure,/lock already exists/);
+});
+
+
+test('ESRCH remains terminal while a real child close notification is unconfirmed',async t=>{
+    const f=realProcessFixture(t,'normal'),o={...f.options(),stageTimeoutMs:1500};
+    const nativeKill=process.kill.bind(process);let ownedPid,gone=false;const afterDisappearance=[];
+    const probing=t.mock.method(process,'kill',(pid,signal)=>{
+        if(pid===-ownedPid&&gone){afterDisappearance.push(signal);throw Error('must not inspect an extinct group');}
+        try{return nativeKill(pid,signal);}catch(error){
+            if(pid===-ownedPid&&signal===0&&error.code==='ESRCH')gone=true;
+            throw error;
+        }
+    });
+    o.execute=(file,_args,{timeout,maxBuffer,encoding,...options})=>{
+        const child=spawn(file,['-e','setTimeout(()=>{},100);'],options);
+        ownedPid=child.pid;f.groups.push(ownedPid);
+        const once=child.once.bind(child);
+        // Delay only the controller's close observation. The actual child and
+        // its streams terminate normally, so this control cannot leave workers.
+        child.once=(event,listener)=>event==='close'?child:once(event,listener);
+        return child;
+    };
+    let result;
+    try{result=f.record(await runQualification(o));}finally{probing.mock.restore();}
+    assert(gone);assert.deepEqual(afterDisappearance,[]);
+    assert.equal(result.status,'failed');assert.equal(result.steps[0].exitConfirmed,false);
+    assert.equal(result.steps[0].processes[0].exitSeen,true);
+    assert.equal(result.steps[0].processes[0].groupExitConfirmed,true);
+    assert.equal(result.steps[0].processes[0].closed,false);
+    assert(!alive(ownedPid));assert(fs.existsSync(path.join(f.base,'.cohort-storage.lock')));
+});
+
+test('native spawn failure without a PID never probes or signals a process group',async t=>{
+    const f=fixture(t),calls=[],o={...f.options(),stageTimeoutMs:1500};
+    const probing=t.mock.method(process,'kill',(...args)=>{calls.push(args);throw Error('absent child must not own a group');});
+    o.execute=(_file,_args,{timeout,maxBuffer,encoding,...options})=>spawn('/no-such-cohort-executable',[],options);
+    let result;
+    try{result=await runQualification(o);}finally{probing.mock.restore();}
+    assert.equal(result.status,'failed');assert.match(result.steps[0].error,/ENOENT/);
+    assert.deepEqual(calls,[]);assert(result.steps[0].exitConfirmed);
+    assert(!fs.existsSync(path.join(f.base,'.cohort-storage.lock')));
+});
+
+test('binary overflow keeps at most 4 MiB of raw aggregate command logs',async t=>{
+    const f=fixture(t),o=f.options(),MiB=1024**2;let executions=0;
+    const result=await runQualification({...o,execute:()=>{
+        executions++;return {status:0,stdout:Buffer.alloc(3*MiB,0xff),stderr:Buffer.alloc(2*MiB,0xff)};
+    }});
+    assert.equal(result.status,'failed');assert.equal(executions,1);assert.equal(result.steps.length,1);
+    assert.match(result.steps[0].error,/output buffer exceeded/);assert.equal(result.steps[0].outputComplete,false);
+    const out=fs.readFileSync(path.join(o.output,'cohort.stdout.log')),err=fs.readFileSync(path.join(o.output,'cohort.stderr.log'));
+    assert.equal(out.length+err.length,4*MiB);
+    assert(out.every(byte=>byte===0xff)&&err.every(byte=>byte===0xff),'logs preserve original bytes without UTF-8 expansion');
+});
+
+
+test('transient EPERM before a clean group exit is unresolved rather than a qualification failure',async t=>{
+    const f=realProcessFixture(t,'normal'),o={...f.options(),execute:undefined,stageTimeoutMs:5000};
+    const nativeKill=process.kill.bind(process);let injected=false;const signals=[];
+    const probing=t.mock.method(process,'kill',(pid,signal)=>{
+        if(pid<0&&signal===0&&!injected){injected=true;throw Object.assign(Error('transient dying group'),{code:'EPERM'});}
+        if(pid<0&&signal!==0)signals.push(signal);
+        return nativeKill(pid,signal);
+    });
+    let result;
+    try{result=f.record(await runQualification(o));}finally{probing.mock.restore();}
+    assert(injected);assert.equal(result.status,'passed');assert.deepEqual(signals,[]);
+    assert(result.steps.every(step=>step.exitConfirmed&&step.error===null));
+    assert(result.steps.flatMap(step=>step.processes).some(p=>p.lastProbeError==='EPERM'));
+    assert(!fs.existsSync(path.join(f.base,'.cohort-storage.lock')));
 });
