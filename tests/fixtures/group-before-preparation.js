@@ -45,6 +45,7 @@ export const beforePreparationSource = source;
 const data = s => 'data:text/javascript;base64,' + Buffer.from(s).toString('base64');
 const url = data(source);
 export const planBeforePreparationDetour = (await import(url)).planGroupTravelDetour;
-const contest = fs.readFileSync(new URL('../../src/strategy/flag-raid-contest.js', import.meta.url), 'utf8');
+const contest = fs.readFileSync(new URL('../../src/strategy/flag-raid-contest.js', import.meta.url), 'utf8')
+    .replace("from './supported-contest.js'", `from ${JSON.stringify(new URL('../../src/strategy/supported-contest.js', import.meta.url).href)}`);
 assert.equal(contest.split("'./group-travel-detour.js'").length, 2);
 export const planBeforePreparationContest = (await import(data(contest.replace("'./group-travel-detour.js'", JSON.stringify(url))))).planFlagContest;

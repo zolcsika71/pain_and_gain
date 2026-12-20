@@ -8,7 +8,9 @@ import {digestChunks,payloadPath} from '../../tools/replay-store-payloads.js';
 import {loadFrozenInputs} from './replay-score-metadata-contract-v2.js';
 export {inventory,chunks} from './replay-analysis-m2c-store.js';
 import {chunks} from './replay-analysis-m2c-store.js';
-const {recipe,replayId,hash}=await loadFrozenInputs();
+// Fixture workers share this validated scale expectation with the recipe.
+const {recipe,replayId,hash,expected:{scenarios:{scale:frozenScale}}}=await loadFrozenInputs();
+export {replayId,hash,frozenScale};
 export const key=r=>({collection:'score',replayId:r.replayId,fingerprint:r.fingerprint});
 export async function makeFixture(schema=1,variant='scale',{root,count=4,large=false,transform}={}) {
     root??=fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()),'pain-gain-store-v3-fixture-'));

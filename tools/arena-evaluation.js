@@ -41,7 +41,7 @@ export function validatePlan(p){
         Number.isInteger(p.gates?.minimumOpponents)&&p.gates.minimumOpponents>=2&&
         Number.isInteger(p.gates.minimumPerArm)&&p.gates.minimumPerArm>=1&&typeof p.gates.requireExercise==='boolean')&&
         Number.isFinite(p.gates.cpuStopMs)&&p.gates.cpuStopMs>0&&p.gates.cpuStopMs<=80,'plan-gates');
-    need(p.gates.exerciseField===undefined||['passagePlannedTicks','bufferedGroupTicks','ownedTargetTravelTicks','urgentPairHandoffTicks','quietRangedConstraintTicks','occupiedFlagApproachTicks','scoutTwoStepRetentionTicks','armyFieldTicks','quietHealerEscapeHoldTicks','unsupportedEscapeRejoinTicks','unarmedContestApproachTicks'].includes(p.gates.exerciseField),'plan-exercise-field');
+    need(p.gates.exerciseField===undefined||['passagePlannedTicks','bufferedGroupTicks','ownedTargetTravelTicks','urgentPairHandoffTicks','quietRangedConstraintTicks','occupiedFlagApproachTicks','scoutTwoStepRetentionTicks','armyFieldTicks','quietHealerEscapeHoldTicks','unsupportedEscapeRejoinTicks','unarmedContestApproachTicks','openingCohortTicks'].includes(p.gates.exerciseField),'plan-exercise-field');
     need(p.gates.requireTotalWinImprovement===undefined||typeof p.gates.requireTotalWinImprovement==='boolean','plan-total-win-gate');
     need(p.gates.cpuImprovement===undefined||p.gates.cpuImprovement&&typeof p.gates.cpuImprovement==='object'&&!Array.isArray(p.gates.cpuImprovement)&&Object.keys(p.gates.cpuImprovement).length===1&&Object.hasOwn(p.gates.cpuImprovement,'medianMaxRatio')&&Number.isFinite(p.gates.cpuImprovement.medianMaxRatio)&&p.gates.cpuImprovement.medianMaxRatio>0&&p.gates.cpuImprovement.medianMaxRatio<=1,'plan-cpu-improvement-gate');
     return p;
@@ -162,7 +162,11 @@ function switchProfile(v,trial){
         need(current===pin||['src/config.js','src/debug/build-id.js'].includes(f)&&current===v.inactivePins[f],'changed-variant');
     }
     const source=trial?v.profiles:v.inactive;
-    for(const f of ['src/config.js','src/debug/build-id.js'])publish(path.join(v.workspace,f),readResident(path.join(source,f)),true);
+    for(const f of ['src/config.js','src/debug/build-id.js']){
+        const target=path.join(v.workspace,f),mode=fs.statSync(target).mode&0o777;
+        publish(target,readResident(path.join(source,f)),true);
+        fs.chmodSync(target,mode);
+    }
     verifyPins(v.workspace,trial?v.pins:v.inactivePins);
     need(verifyBuildId(v.workspace)===(trial?v.build:v.inactiveBuild),'switched-build-mismatch');
 }

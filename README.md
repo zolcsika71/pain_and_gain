@@ -36,6 +36,7 @@ Screeps Arena code for the Pain and Gain arena. Armed creeps approach nearby ene
 - `src/strategy/opening-deployment.js` owns one initial neutral-flag mission behind `openingDeploymentExperiment = false`, using shared capture ranking/routes/cache and travel preflight. Its [integration contract](docs/architecture/opening-deployment-integration-2026-10-17.md) records limited earlier live partial departure and centre-support cancellation, not capture. The later [subset-scoped support correction](docs/architecture/objective-travel-support-scope-integration-2026-10-18.md) has generated validation only; all experiments remain off.
 - `src/strategy/opening-centre-support.js` prepares supported local steps/owned holds for the two retained birth squads only during an active opening mission, after departing preflight and before the same movement pass. Its [inactive integration](docs/architecture/opening-centre-support-test-only-2026-10-17.md#current-inactive-runtime-integration) adds no switch, route budget or waiting allowance. Generated progress is verified; congestion, stationary healers and priority-release support limits remain. No live coordination benefit is established.
 - `src/strategy/early-flag-priority.js` owns the separately disabled flag-raid ranking and cached-route pressure checks; `flag-raid.js` applies it only after existing admission and before the original route path.
+- `src/strategy/opening-melee-cohort.js` owns the separately disabled birth support handoff: twelve army actors retain independent melee/ranged support before observed separation permits original assault admission. Its [neutral capture extension](docs/architecture/neutral-cohort-capture-contract-2026-11-17.md#scarcity-first-disabled-runtime-integration--2026-11-17) remains off and adds one bounded supported target with scarcity-first follower allocation.
 - `src/strategy/supported-contest.js` checks isolated unarmed occupants, range3/range4 approach routes and one-step functioning heal access; capture handoff passes the unchanged selector in the original assignment lifecycle.
 - `src/squads/membership.js` maintains stable match-local squad membership; the optional `src/squads/pair.js` planner uses it for one leader–follower pair.
 - `src/debug/replay-evidence.js` emits versioned membership, action, and CPU evidence with per-tick coverage without feeding diagnostics back into gameplay.
@@ -54,6 +55,258 @@ Additional strategy, squad, state, and config modules can be added when they hav
 
 ## Development
 
+The [local consolidation record](docs/architecture/worktree-consolidation-2026-12-19.md)
+describes the integrated qualified runtime, excluded private artifacts and the
+pending migration to this directory. No publication or retirement is implied.
+
+The matched generated pair first observed ownership of flag `n` at tick 15
+with the feature enabled and tick 55 with it disabled. Birth and observations matched
+through tick 11. Both owned all seven flags at tick 200. Each adapter completed
+nine stages and resumed with zero stage dispatches.
+
+Retain the private quiet-fixture result. The next local task is a matched
+post-capture contact case for the attack-reduction tradeoff. Arena CPU and
+competitive win rate remain unmeasured.
+Results (local record) · Independent review (local record) · Checkpoint (local record).
+Enabled adapter qualification (local record).
+Retained window audits (local record).
+Opening audit (local record).
+Original audit refusal (local record).
+Previous ordered qualification (local record).
+
+Use one [local qualification batch](docs/architecture/arena-evaluation-workflow.md#local-development-cadence)
+for the current candidate:
+
+```sh
+npm run qualify:cohort -- /absolute/new-output-directory
+npm run qualify:cohort -- /absolute/another-new-directory --reuse /absolute/prior-output/receipt.json
+npm run qualify:cohort -- /absolute/passing-output --record-review /absolute/review.json
+```
+
+The output parent must already exist at its canonical path, outside this repository.
+The batch runs the two generated cohort test files and the build/syntax command
+list from `npm run check` directly through Node (without npm lifecycle hooks), stops at
+the first failure, and writes command logs, source/environment bindings, elapsed
+times, `receipt.json` and `CHECKPOINT.md`. An intact passing receipt can skip child
+commands when bindings match; source/environment changes run fresh checks, while
+failed or tampered evidence is refused. Existing outputs are never overwritten.
+Fresh execution puts child temporary files in the run's private `scratch/`.
+Use one output parent for related batches so the retention cap applies across
+attempts. After recorded results have been independently reviewed, pass a
+review JSON containing `approved: true`, `receiptSha256` (the SHA-256 of the
+passing `receipt.json`), `reviewer`, and `summary`. Recording the review
+disposes of owned scratch and keeps the receipt, logs and checkpoint for reuse.
+This does not run matches, regenerate builds or activate a strategy. Test the batch
+itself with `node --test tests/unit/qualify-opening-cohort.test.js`.
+
+Run `node --test tests/unit/neutral-cohort-body-work.test.js` for the 36 generated work-observability checks. The pure [proof component](docs/architecture/neutral-cohort-capture-contract-2026-11-17.md#outsider-body-work-observability--generated-component-2026-11-17) requires original body-count key order and bound nominal parts; it rejects ambiguity and does not qualify a native match.
+
+Run `node --test tests/unit/neutral-cohort-capture.test.js` under Node 24 for the 43 generated neutral lifecycle/scarcity and actual-loop configuration checks. This does not enable `neutralCohortCaptureExperiment`; native qualification remains separate.
+
+Run `npm run test:cohort` for only the two gameplay test files
+for the [observed birth handoff](docs/architecture/flag-raid-2026-10-28.md#observed-birth-support-handoff--inactive-local-integration-2026-11-13).
+`raidOpeningCohortExperiment = false` requires raid/local-group/detour/assault.
+It can assemble one remote melee through held donor support before fresh territory
+allocation, then preserve the supported five-member force while two retained healers
+cover the ranged army. The existing bounded fields and single movement pass remain.
+Node24 qualification on a native-derived birth observes receiver coverage at4 and
+cohort separation at6; eight older generated orientations retain contact coverage.
+The [current amendment](docs/architecture/flag-raid-2026-10-28.md#single-remote-birth-assembly--inactive-local-correction-2026-11-14)
+records the early territory cost and test receipts. For earlier enabled28baf4f3,
+the retained normal125 stream and a derived initial refusal pass the isolated full
+source reviewer. The [current refusal qualification](docs/architecture/flag-raid-2026-10-28.md#current665-initial-refusal--local-source-qualification-2026-11-15) qualifies exact665
+only for neutral quiet initial refusal. [Current normal-cohort qualification](docs/architecture/flag-raid-2026-10-28.md#current665-normal-cohort--local-source-qualification-2026-11-15)
+now verifies coverage4, clearance6 and48 bound observations, with healthy no-arrival
+rejection. Other branch positives, native CPU, combat resolution and competitive
+benefit remain pending.
+The refusal trace exposes [ordinary fallback support loss](docs/architecture/replay-evidence-contract.md#initial-refusal-and-ordinary-support-boundary--local-evidence-2026-11-15)
+among quiet, unowned actors. A [standalone quiet ranged revision](docs/architecture/flag-raid-2026-10-28.md#fallback-ranged-guard--rejected-local-revision-2026-11-15)
+fixes that loss in the normal local trace, but is rejected: two partial-arrival
+controls reveal a separate fresh-contest ownership boundary, while physical flag
+occupancy falls 46.1%. The [eligible-first correction](docs/architecture/flag-raid-2026-10-28.md#eligible-first-support-proofs--inactive-integration-2026-11-15)
+now admits the valid melee case at100/192. All18focused controls and92root cohort
+tests plus build/syntax checks pass. The successor is integrated experimentally
+with configuration unchanged and all raid switches off. Current initial-refusal125
+now passes the full collector, twelve early commands/arrivals and five remaining
+fault controls after a reviewed control-reachability correction; its original
+failed wrapper is preserved. Normal-cohort qualification now also passes locally;
+the [private health-abort amendment](docs/architecture/flag-raid-2026-10-28.md#health-abort-recovery-and-support-gap--local-evidence-2026-11-15)
+now validates source-proved release progress without changing the old rule. A new
+read-only diagnosis reproduces support loss after health retirement and normal
+expiry. The [ownership-response comparison](docs/architecture/flag-raid-2026-10-28.md#ownership-response--local-pass-persistent-health-cost-2026-11-15)
+passes four matched worlds and 16 new controls, reusing the unchanged 29 checks.
+Normal ownership proxies tie; health reaches five flags versus seven despite zero
+candidate support loss. The candidate remains private and root source stays off.
+The [certified mixed-healer hold](docs/architecture/flag-raid-2026-10-28.md#certified-mixed-healer-hold--private-local-pass-2026-11-16) now passes both cycle phases,
+five frozen commands and26 affected controls. Normal ownership proxies are unchanged;
+health improves283→362 area,1055→1292 weighted rate-time and5→6 flags with zero
+support failures. Its [supported full-source qualification](docs/architecture/flag-raid-2026-10-28.md#certified-hold-source-collector--supported-local-qualification-2026-11-16)
+now passes both retained125 paths and five rejection controls across reviewed
+scopes, preserving two earlier evaluator failures. The [portable primary](docs/architecture/flag-raid-2026-10-28.md#portable-hold-primary--useful-continuation-failed-2026-11-16)
+exercises a safe hold but fails continuation under fixed-neutral flag occupancy.
+The [all-actor ownership successor](docs/architecture/flag-raid-2026-10-28.md#owned-portable-hold--useful-continuation-failed-2026-11-16)
+now releases that pin but still FAILS useful continuation: bow1 targets far on49
+steps but never improves range36 by65. A separately reviewed audit-only correction
+fixes our no-pair diagnostic/owner classification error; the failed primary and
+exact128 calls remain preserved, with no planner rerun. Next is captured25/26
+field/rank attribution before any new policy. No root port; rootEC7/off and native
+authority exhausted. Native CPU/competitive benefit remain unknown.
+
+Run `node --test tests/unit/quiet-healer-recovery.test.js` with Node24 for
+[disabled quiet healer recovery](docs/architecture/flag-raid-2026-10-28.md#quiet-disarmed-healer-recovery--inactive-experiment-2026-11-11).
+`raidQuietHealerRecoveryExperiment` defaults to false and requires the raid,
+local-group, detour and assault options. An idle, healthy healer with no dependants
+may use the existing bounded route to reach an injured teammate with no active
+HEAL parts. Local healing access is not resolved recovery or competitive benefit.
+
+Run `node --test tests/unit/concurrent-rendezvous.test.js` with Node24 for the
+[disabled concurrent recruitment integration](docs/architecture/flag-raid-2026-10-28.md#concurrent-remote-recruitment--inactive-local-qualification-2026-11-10).
+Generated tests cover optional route refusal, shared budgets, independent support,
+observed coverage and ordinary-escape preemption. No native benefit is implied.
+
+Run `node --test tests/unit/buffered-healer-support.test.js` with Node24 for the
+[disabled buffered healer escape correction](docs/architecture/flag-raid-2026-10-28.md#buffered-healer-escape-support--inactive-correction-2026-11-10).
+Invented cases check original escape separation, final ally proposals, independent
+support, reservations, urgent fallback and pair ownership. Local support is not
+resolved healing, native CPU or competitive benefit.
+
+Run `node --test tests/unit/relief-preparation.test.js` with Node24 for the disabled
+[observed-support relief handoff](docs/architecture/flag-raid-2026-10-28.md#mixed-support-relief-handoff--inactive-preparation-2026-11-08).
+The21 generated checks cover approach/peel support, actor loss, malformed scout
+bindings, disabled behavior and bounded public work. Local contact is not native combat.
+Run `node --test tests/unit/relief-clearance.test.js` for23 additional clearance
+scenarios covering observed progress, partial/failed arrivals, assembly priority,
+guard/escort eligibility and bounded work. The correction remains disabled;
+these local checks do not establish native combat performance.
+
+Run `node --test tests/unit/assault-staging-dependencies.test.js` with Node24 for
+[dependency-aware five-member staging](docs/architecture/flag-raid-2026-10-28.md#dependency-aware-five-member-staging--inactive-correction-2026-11-08).
+It covers outside support bands, partial/failed arrivals, board edges and bounded
+preprocessing. The feature remains disabled; local contact is not native combat.
+
+Run `node --test tests/unit/supported-rendezvous.test.js` with Node24 for the disabled
+[supported subgroup rendezvous](docs/architecture/flag-raid-2026-10-28.md#supported-subgroup-rendezvous--inactive-preparation-2026-11-08):
+observed healer handoff, independent failed moves, dependency/health/flag exclusions,
+state binding and actual tick-loop ownership. Supplied arrivals and contact
+opportunities do not establish native combat or score benefit.
+
+Run `node --test tests/unit/assault-travel-coordination.test.js` for the disabled
+[assault travel guard](docs/architecture/flag-raid-2026-10-28.md#assault-support-during-ordinary-travel--inactive-correction-2026-11-08).
+Generated movement and attack-call opportunities do not establish native combat
+or scoring benefit.
+
+Run `node --test tests/unit/assault-record-audit.test.js` with Node24 for the
+[partial five-member public-record checks](docs/architecture/replay-evidence-contract.md#assault-public-record-checks).
+This offline library has no native acceptance or source registration authority.
+
+Run `node --test tests/unit/concentrated-assault.test.js tests/unit/concentrated-assault-flow.test.js`
+with Node24 for the [disabled five-member assault integration](docs/architecture/flag-raid-2026-10-28.md#concentrated-assault--inactive-raid-integration-2026-11-06).
+The policy lives in `src/strategy/concentrated-assault.js`; its separate option,
+raid, local-group and detour switches remain false. Generated checks exercise
+assembly ownership, supported contact/withdrawal, focused melee calls and explicit
+raid fallback through the real tick loop. Supplied HP, arrivals and ownership are
+not resolved combat or evidence of a win.
+Run `node --test tests/unit/concentrated-assault-dependents.test.js` for the
+injured-outside-ally admission/withdrawal regressions and negative controls.
+Run `node --test tests/unit/assault-regroup.test.js` for the
+[four-melee preparation](docs/architecture/flag-raid-2026-10-28.md#four-melee-assault-preparation--inactive-correction-2026-11-06)
+regressions: bounded quiet gathering, original assault admission, failed arrivals,
+support exclusions, spent attempts and quartet fallback. All raid options stay off.
+Run `node --test tests/unit/assembly-connectivity.test.js tests/unit/assault-regroup.test.js`
+for [remote melee gathering](docs/architecture/flag-raid-2026-10-28.md#remote-melee-assembly-route--inactive-correction-2026-11-08):
+out-of-window safe detours, cell budgets, independent BFS route checks and real-loop
+movement outcomes. These generated checks do not establish match performance.
+Run `node --test tests/unit/assault-approach-gather.test.js` for
+[quiet assault gathering](docs/architecture/flag-raid-2026-10-28.md#quiet-assault-approach-gathering--inactive-correction-2026-11-08):
+support-preserving compaction, observed healer handoff, partial arrivals, state
+binding and unchanged deadlines. The current repository partial audit still rejects it. The isolated
+[b97eb610 full-review qualification](docs/architecture/flag-raid-2026-10-28.md#prepared-assault--exact-source-collector-qualification-2026-11-08)
+covers the exact combined Test profile; its live request remains unapproved.
+Run `node --test tests/unit/assault-contact-alignment.test.js` for
+[diagonal contact alignment](docs/architecture/flag-raid-2026-10-28.md#diagonal-assault-contact-alignment--inactive-correction-2026-11-08):
+same-range healer steps, four-melee contact opportunities, partial arrivals,
+injured healing access and unchanged work/deadline limits. These are generated
+movement checks; the policy remains disabled and match benefit is unproven.
+Run `node --test tests/unit/assault-preparation.test.js` for
+[quiet preparation before distant assault](docs/architecture/flag-raid-2026-10-28.md#quiet-preparation-before-distant-assault--inactive-correction-2026-11-08):
+five-member staging, observed range24 admission, support/ownership exclusions,
+nearby assembly compatibility and unchanged attack/withdrawal clocks. No gate is enabled.
+
+Run `node --test tests/unit/contest-capacity-report.test.js` with Node24 for the
+[offline contest capacity screen](docs/architecture/replay-analysis.md#contest-capacity-screen).
+`node tools/contest-capacity-report.js <reviewed-snapshot.json>` prints a necessary
+strength-condition report for one explicitly supplied, already reviewed intact
+`game-state` snapshot. It neither retrieves evidence nor grants replay-read
+authority. A reported force is not a safe attack or a predicted win.
+
+Run `node --test tests/unit/quiet-ranged-defense.test.js tests/unit/flag-raid.test.js`
+with Node24 for [quiet ranged defense](docs/architecture/flag-raid-2026-10-28.md#quiet-ranged-defense--inactive-correction-2026-11-05).
+It checks safe hold-only continuation, fixed expiry and release before unfavorable
+contact. Generated results do not establish retained score or a win.
+
+Run `node --test tests/unit/melee-flag-retention.test.js tests/unit/flag-arrival-report.test.js`
+with Node24 for [income-critical melee flag retention](docs/architecture/flag-raid-2026-10-28.md#income-critical-melee-flag-retention--inactive-correction-2026-11-05).
+It checks occupied, supported holds after defense expiry and immediate release
+when retention conditions fail. Generated holds do not establish match benefit.
+
+Run `node --test tests/unit/melee-staging-reachability.test.js` with Node24 for
+[reachable melee staging waypoints](docs/architecture/flag-raid-2026-10-28.md#reachable-staging-waypoint--inactive-correction-2026-11-05).
+It checks disconnected field components, support, fixed clocks and occupied
+progress boundaries. Supplied journeys are not proof of capture or match benefit.
+
+Run `node --test tests/unit/melee-guard-departure.test.js` with Node24 for
+[vacated-flag continuation](docs/architecture/flag-raid-2026-10-28.md#departing-melee-guard--inactive-correction-2026-11-05).
+An admitted contest keeps its objective when its sole melee guard leaves the
+guard area. Supplied movement/ownership checks arrival, not real capture or wins.
+
+Run `node --test tests/unit/melee-staging-passage.test.js` with Node24 for
+[melee staging passage](docs/architecture/flag-raid-2026-10-28.md#melee-staging-passage--inactive-correction-2026-11-05).
+Invented narrow passages check support, vacancies, clocks and current attack calls.
+Supplied movement and frozen opponents do not establish damage, capture or wins.
+
+Run `node --test tests/unit/local-melee-staging.test.js` with Node24 for
+[distant melee staging](docs/architecture/flag-raid-2026-10-28.md#distant-melee-staging--inactive-correction-2026-11-05).
+It checks safe travel before combat admission and unchanged clocks. Its original
+passage stall motivates the correction above; neither is a demonstrated match gain.
+
+Run `node --test tests/unit/melee-guard-approach.test.js` with Node24 for
+[supported melee approach](docs/architecture/flag-raid-2026-10-28.md#supported-melee-approach--inactive-correction-2026-11-05).
+Wall/traffic journeys must reach current attack range; supplied movement and
+scheduled attack calls are not proof of damage, capture or victory.
+
+Run `node --test tests/unit/quiet-melee-regroup.test.js` with Node24 for
+[quiet melee regrouping](docs/architecture/flag-raid-2026-10-28.md#quiet-melee-regrouping--inactive-correction-2026-11-05).
+It checks assembly from idle raid ownership and existing contest handoff;
+supplied movement does not establish contact, capture or competitive benefit.
+
+Run `node --test tests/unit/local-melee-recovery.test.js` with Node24 for the
+[inactive local melee recovery](docs/architecture/flag-raid-2026-10-28.md#local-melee-recovery--inactive-integration-2026-11-04).
+After existing choices fail, an already-supported healer/three-melee quartet may
+approach one isolated melee flag guard. Supplied movement checks attack access;
+damage, capture, survival and wins require live evaluation. Gates remain off.
+Run `node --test tests/unit/local-melee-disarm.test.js` for the
+[disarmed-blocker continuation](docs/architecture/flag-raid-2026-10-28.md#disarmed-guard-continuation--inactive-correction-2026-11-04),
+including configured-loop attacks and explicitly supplied death/capture observations.
+Run `node --test tests/unit/local-melee-three-point.test.js` for the
+[guarded three-point recovery tier](docs/architecture/flag-raid-2026-10-28.md#guarded-three-point-melee-recovery--inactive-correction-2026-11-05).
+Higher-value melee choices retain priority; the same support, isolation,
+projected strength and fixed clocks apply. Match benefit remains unproven.
+
+Run `node tools/flag-arrival-report.js /absolute/normalized-input.json` for the
+[read-only arrival report](docs/architecture/replay-analysis.md#flag-arrival-report-for-reviewed-frames).
+It measures reviewed group episodes, stalls, arrival and ownership intervals;
+input reduction must preserve coverage and source identity. Its generated checks
+are `node --test tests/unit/flag-arrival-report.test.js`.
+
+Run `node --test tests/unit/owned-arrival.test.js` with Node24 for the
+[quiet owned-target arrival correction](docs/architecture/flag-raid-2026-10-28.md#quiet-owned-target-arrival--inactive-correction-2026-11-04).
+It checks supplied movement, support, clocks and configured-loop progress;
+experimental gates remain off and competitive improvement is unproven.
+
+Run `node --test tests/unit/group-detour-index-barrier.test.js` with Node24 for
+the [indexed detour barrier](docs/architecture/flag-raid-2026-10-28.md#indexed-occupied-member-barrier--inactive-optimization-2026-11-04).
+It checks generated field equivalence and construction counts, not Arena CPU.
+
 The [local mixed-group fallback](docs/architecture/flag-raid-2026-10-28.md#local-supported-mixed-quartet--inactive-integration-2026-11-01)
 keeps a healer, two ranged units and their supported melee ally together when no
 original three-ranged group qualifies. `raidLocalGroupExperiment` remains false.
@@ -63,8 +316,19 @@ regressions. The [public checks](docs/architecture/flag-raid-2026-10-28.md#mixed
 read emitted snapshots/actions without private planner state. Full live audit,
 Arena CPU and competitive benefit are not yet qualified.
 
+Run `node --test tests/unit/mixed-clock-middle.test.js` for the generated late
+mixed-clock fixture and tick-150/151 boundary regression. Its supplied ownership
+and displacement are not an engine; see the [full middle qualification](docs/architecture/flag-raid-2026-10-28.md#mixed-clock-late-middle-boundary--generated-qualification-2026-11-04).
+
 Run `npm run test:arena-evaluation` for the evaluation controller, adapter and
 optional CPU-comparison gates, including bounded diagnostic middle-window tests.
+It also includes public opening-cohort marker/liveness checks and fail-closed exercise
+counter bindings. These libraries do not register a source or grant native acceptance;
+see the [current qualification boundary](docs/architecture/arena-evaluation-workflow.md#opening-cohort-qualification-boundary--2026-11-13).
+Run `node --test --test-reporter=tap tests/unit/opening-assembly-audit.test.js`
+for the new exact28b public assembly schema/liveness vectors. These are partial
+checks; [source/common collector qualification and remaining branches](docs/architecture/replay-evidence-contract.md#single-remote-full-reviewer--supported-local-qualification-2026-11-15)
+remain separate and no native authority follows.
 Python audit commands and generated-frame checks
 are listed in the [workflow verification](docs/architecture/arena-evaluation-workflow.md#verification).
 
@@ -970,7 +1234,7 @@ The replay-evidence stream emits one version-1 `membership-baseline` for each lo
 ## Verification checkpoint
 
 ADR 0004 M5 is complete for its bounded live-validation criteria. User-launched
-replay `6abd2590212b1d5ce6ae89a0` produced current-build snapshots and complete
+replay `replay-ref-001` produced current-build snapshots and complete
 version-2 diagnostics for ticks 1–138; the UI reported final tick 139, which is
 not present in the capture. Two explicit-fingerprint analyzer runs were
 byte-identical with no failures. The retained
@@ -984,19 +1248,19 @@ causality, reset behavior, or strategic benefit.
 
 The local combat-positioning candidate is reviewed in [combat-positioning validation](docs/architecture/combat-positioning-validation.md), including same-snapshot comparisons on two explicitly map-linked replays. Their movement is consistent with the candidate, but exact code provenance and a new live-match check remain outstanding. Snapshot comparisons do not establish improved match outcomes.
 
-Replay `6ab963a6fa7e227bfcc9abf8` adds four map-linked chunks covering observed ticks 1–400. Across all four, the controlled army stays at least 35 tiles from an enemy, so the candidate selects the same first-flag objective as the committed baseline for every owned creep snapshot. This confirms no combat-positioning decision in the available range; the live movement gate and complete-match coverage remain unverified. The [validation note](docs/architecture/combat-positioning-validation.md#additional-replay-check-6ab963a6fa7e227bfcc9abf8) records the four filenames, linked map, limits, and completed managed cleanup.
+Replay `replay-ref-002` adds four map-linked chunks covering observed ticks 1–400. Across all four, the controlled army stays at least 35 tiles from an enemy, so the candidate selects the same first-flag objective as the committed baseline for every owned creep snapshot. This confirms no combat-positioning decision in the available range; the live movement gate and complete-match coverage remain unverified. The [validation note](docs/architecture/combat-positioning-validation.md) records the four filenames, linked map, limits, and completed managed cleanup.
 
-The two remaining imported replays, `6ab96679fa7e228fc9c9acd4` (observed ticks 1–58) and `6ab9624dfa7e224005c9ab9e` (1–137), do show combat-range approaches and holds. In the latter, owned ranged creeps move away from the first flag toward enemies at range 4–5 and then stay within weapon range. This is strong candidate-like behavior, but the snapshots do not establish which source revision Arena loaded or cover the entire console; the movement commit gate remains inconclusive. The [validation note](docs/architecture/combat-positioning-validation.md#remaining-imported-combat-replays) preserves the map links, positions, distances, and limits.
+The two remaining imported replays, `replay-ref-003` (observed ticks 1–58) and `replay-ref-004` (1–137), do show combat-range approaches and holds. In the latter, owned ranged creeps move away from the first flag toward enemies at range 4–5 and then stay within weapon range. This is strong candidate-like behavior, but the snapshots do not establish which source revision Arena loaded or cover the entire console; the movement commit gate remains inconclusive. The [validation note](docs/architecture/combat-positioning-validation.md#remaining-imported-combat-replays) preserves the map links, positions, distances, and limits.
 
-Four map-linked chunks from replays `6ab867aee03513115f91edc0` and `6ab9398a22f1123ef118f173` were analyzed in the [replay review](docs/architecture/replay-review-2026-09-27.md), with proposed improvements recorded in [ADR 0003](docs/decisions/0003-replay-informed-strategy-proposals.md). Both review tasks completed, so their managed JSONL and manifest records were cleaned up; the maps and retired fingerprints remain. This review completion does not satisfy the separate live movement gate.
+Four map-linked chunks from replays `replay-ref-005` and `replay-ref-006` were analyzed in the [replay review](docs/architecture/replay-review-2026-09-27.md), with proposed improvements recorded in [ADR 0003](docs/decisions/0003-replay-informed-strategy-proposals.md). Both review tasks completed, so their managed JSONL and manifest records were cleaned up; the maps and retired fingerprints remain. This review completion does not satisfy the separate live movement gate.
 
-In a live Fame match against OoPaul壞神oO v44, the Arena UI reported a defeat at tick 106 for replay `6ab867aee03513115f91edc0`. Two cached log responses contained game-state ticks 1–100 and 101–105 and exactly one `map-state` entry. The imported map `pain_and_gain_map_2026-09-27T00-50-14-071Z.json` contains all 10,000 terrain cells and seven ScoreFlags, with no creeps; all seven flags match the tick-1 state by ID, position, effect, and scoring rate. Both response manifest records linked to that map, including the response imported before the map arrived. Reimporting both unchanged responses created no additional map or manifest records. The reviewing task then explicitly completed both captures, so the utility removed their managed JSONL files while retaining the map. The cached responses do not establish whether the terminal tick produced a log.
+In a live Fame match against OoPaul壞神oO v44, the Arena UI reported a defeat at tick 106 for replay `replay-ref-005`. Two cached log responses contained game-state ticks 1–100 and 101–105 and exactly one `map-state` entry. The imported map `pain_and_gain_map_2026-09-27T00-50-14-071Z.json` contains all 10,000 terrain cells and seven ScoreFlags, with no creeps; all seven flags match the tick-1 state by ID, position, effect, and scoring rate. Both response manifest records linked to that map, including the response imported before the map arrived. Reimporting both unchanged responses created no additional map or manifest records. The reviewing task then explicitly completed both captures, so the utility removed their managed JSONL files while retaining the map. The cached responses do not establish whether the terminal tick produced a log.
 
-The previous local `npm run check` and `npm test` runs passed (12 tests); these checks do not prove live Arena behavior. Earlier replays: Idle `6ab82f27e035135b5891e7b0` was reported as a victory at tick 1674 (8,180–0), and Katterton v1 `6ab8352ae03513193991e7f2` as a defeat at tick 70 (displayed 160–87). Movement and scoring were observed against Katterton; neither earlier replay had console entries.
+The previous local `npm run check` and `npm test` runs passed (12 tests); these checks do not prove live Arena behavior. Earlier replays: Idle `replay-ref-007` was reported as a victory at tick 1674 (8,180–0), and Katterton v1 `replay-ref-008` as a defeat at tick 70 (displayed 160–87). Movement and scoring were observed against Katterton; neither earlier replay had console entries.
 
-In replay `6ab8419fe03513801491e8c6` against あぶらむし v3, the replay reported victory at tick 64 (130–0). Separately, its inspected full-match console contained consecutive pre-action `game-state` snapshots for ticks 1–63, enemy health loss, and no runtime-error entries. All 14 owned creeps stayed at full health in those snapshots, so that match offered no friendly-healing opportunity.
+In replay `replay-ref-009` against あぶらむし v3, the replay reported victory at tick 64 (130–0). Separately, its inspected full-match console contained consecutive pre-action `game-state` snapshots for ticks 1–63, enemy health loss, and no runtime-error entries. All 14 owned creeps stayed at full health in those snapshots, so that match offered no friendly-healing opportunity.
 
-In replay `6ab84434e0351372bc91e8fe` against AlbaVika v1, the replay UI reported defeat at tick 72. With “Show current tick only” off, the console showed pre-action `game-state` entries for ticks 1–71 and no separate runtime-error entries. Owned `pg_player1_melee_1` rose from 990/1600 hits at tick 52 to 1134/1600 at tick 53. Owned `pg_player1_ranged_2` rose from 177/1200 at tick 64 to 249/1200 at tick 65 and 321/1200 at tick 66. At tick 66, owned `pg_player1_healer_3` was at (48,48), one tile from `ranged_2` at (47,48), with four functioning HEAL parts; the healer itself was damaged (936/1200), so self-healing was also possible. These health increases are observed recovery and consistent with healing, but the snapshots do not record issued heal actions, and the console view did not expose the complete tick 64–65 healer records. A specific heal action and its target therefore remain unconfirmed. The selected code-directory path was not independently visible in the replay view.
+In replay `replay-ref-010` against AlbaVika v1, the replay UI reported defeat at tick 72. With “Show current tick only” off, the console showed pre-action `game-state` entries for ticks 1–71 and no separate runtime-error entries. Owned `pg_player1_melee_1` rose from 990/1600 hits at tick 52 to 1134/1600 at tick 53. Owned `pg_player1_ranged_2` rose from 177/1200 at tick 64 to 249/1200 at tick 65 and 321/1200 at tick 66. At tick 66, owned `pg_player1_healer_3` was at (48,48), one tile from `ranged_2` at (47,48), with four functioning HEAL parts; the healer itself was damaged (936/1200), so self-healing was also possible. These health increases are observed recovery and consistent with healing, but the snapshots do not record issued heal actions, and the console view did not expose the complete tick 64–65 healer records. A specific heal action and its target therefore remain unconfirmed. The selected code-directory path was not independently visible in the replay view.
 
 ## Explicit finished-match retrieval
 
@@ -1061,9 +1325,9 @@ the retrieval worker, watch for matches, operate playback, or start matches.
 
 ```sh
 node tools/discover-matches.js /absolute/resident/discovery-spool \
-  --account bushdoctor2008 \
-  --account-id 60ce13d2df54262f119a12d8 \
-  --arena-id 6a86d8c454a3948a1e35f90c
+  --account "$ARENA_ACCOUNT" \
+  --account-id f0000000000000000000000b \
+  --arena-id f0000000000000000000000c
 ```
 
 Reuse the same dedicated spool outside the repository/cache. Each invocation starts
@@ -1246,7 +1510,7 @@ Milestone 1 does not itself interpret retained score sources. ADR 0005
 Milestone 2 adds explicit-fingerprint, read-only analysis without changing the
 retention or review lifecycle.
 
-For replay `6abd7222b72ca0c20fa0bce2`, Milestone 1 retained and hash-verified
+For replay `replay-ref-013`, Milestone 1 retained and hash-verified
 the inventoried metadata source and all 17 inventoried replay-frame sources
 through `gameTime` 1536. They remain claimed and examined with review
 completion unset; no score cleanup has run. The frame-zero source has complete
@@ -1310,6 +1574,13 @@ For storage-constrained extraction, the same reader supports optional descriptor
 before source reads; underestimated size ceilings reject without truncating
 evidence. See [output reservation and resume limits](docs/architecture/replay-review-entry-point.md#optional-retained-output-reservation).
 Run `node --test tests/unit/replay-review.test.js` for the generated regressions.
+
+Set `limits.compactArtifacts: true` to omit formatting whitespace in partial and
+final extraction JSON. All fields and original raw strings remain intact;
+omission or `false` preserves pretty output. Requests, reports, receipts and
+raw responses keep their existing encoding. The option is request-bound: use
+fresh output directories when changing it or reader code. Storage reservations
+remain conservative; compact output does not qualify full-match or gameplay evidence.
 
 Generated schema-1 SQLite fixtures have a separate
 [explicit synthetic analysis route](docs/architecture/replay-analysis.md#explicit-synthetic-sqlite-route).
@@ -1520,7 +1791,7 @@ Before examining a managed response, use `claim` with a task identifier unique t
 
 For manually supplied JSONL already inside project-relative `replay_logs/`, `register-local` explicitly adopts a safe `<replay-id>.jsonl` or `<replay-id>-<hex>.jsonl` filename for managed review and later cleanup. Use it only when the replay identity has been independently established: JSONL itself contains no replay ID. The command requires that replay's existing active association to a checksum-validated map, checks every game's static flag IDs, positions, effects, and rates against that map, validates each game-state line, and records a content fingerprint and `claim` status. A filename or nearby map is not sufficient provenance. Unknown replay/map associations or unsupported manual map registration remain blocked until verified source evidence is available. Manual JSONL cannot establish whether other console entries or missing terminal ticks existed. An unchanged manual capture that was completed is not registered again, even if a copy reappears; that new copy remains unmanaged. Only explicitly registered local files become eligible for managed cleanup.
 
-In an earlier live monitoring check, opening replay `6ab85550e03513394c91eb0d` produced three cached responses reporting ticks 1–100, 101–200, and 201–235. The first response's 100 imported JSONL records exactly matched its cache payload and the manifest output hash. A watcher restart retained its review claim and deduplicated unchanged content; after explicit examination and completion, the utility deleted only that managed capture and did not reimport it on another restart. The later two captures were not independently examined. These response ranges do not prove complete replay coverage. The later [M5 checkpoint](docs/architecture/replay-validation-2026-09-30.md) verifies a scoped two-response version-2 map-linked import and retained review; it did not exercise watcher reconciliation or cleanup.
+In an earlier live monitoring check, opening replay `replay-ref-014` produced three cached responses reporting ticks 1–100, 101–200, and 201–235. The first response's 100 imported JSONL records exactly matched its cache payload and the manifest output hash. A watcher restart retained its review claim and deduplicated unchanged content; after explicit examination and completion, the utility deleted only that managed capture and did not reimport it on another restart. The later two captures were not independently examined. These response ranges do not prove complete replay coverage. The later [M5 checkpoint](docs/architecture/replay-validation-2026-09-30.md) verifies a scoped two-response version-2 map-linked import and retained review; it did not exercise watcher reconciliation or cleanup.
 
 The [quiet-regrouping client review](docs/architecture/flag-raid-2026-10-28.md#quiet-regrouping-client-review--2026-10-28)
 ended in defeat1952: group reformed35, defended80–117, then withdrew under stronger

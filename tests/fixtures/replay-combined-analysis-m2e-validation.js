@@ -1,3 +1,4 @@
+import {assertM2eReport} from './replay-combined-analysis-m2e-expected.js';
 import * as evidence from './qualification-evidence.js';
 // Isolated module mock proves transport rejection precedes combined analysis.
 import assert from 'node:assert/strict';
@@ -14,7 +15,6 @@ const schema=Number(process.argv[2]),fault=process.argv[3];let entries=0;
 mock.module(new URL('../../tools/replay-analysis.js',import.meta.url).href,{namedExports:{...analysis,
     analyzeLoadedCombinedReplay:options=>{entries++;return analysis.analyzeLoadedCombinedReplay(options);}}});
 const {analyzeFixtureCombinedReplay}=await import('../../tools/replay-combined-analysis-fixture.js');
-const golden=JSON.parse(fs.readFileSync(new URL('./replay-combined-analysis-m2e-oracle.json',import.meta.url)));
 const equal=(a,b)=>assert.equal(JSON.stringify(a),JSON.stringify(b));
 const f=await makeFixture(schema);let passed=false,restore;
 function sql(statement,args=[],ignoreChecks=false){
@@ -63,7 +63,7 @@ try{
     fs.openSync=(p,...args)=>{const fd=native.open(p,...args);if(selected.has(String(p))){handles.add(fd);opened++;}return fd;};
     fs.closeSync=fd=>{if(handles.delete(fd))closed++;return native.close(fd);};
     try{
-        if(fault.startsWith('valid-')){equal(await analyzeFixtureCombinedReplay(f.options),golden.scenarios.scale.reports.full);assert.equal(entries,1);}
+        if(fault.startsWith('valid-')){assertM2eReport(await analyzeFixtureCombinedReplay(f.options));assert.equal(entries,1);}
         else{await assert.rejects(analyzeFixtureCombinedReplay(f.options),{code:fault.startsWith('ownership-')?'OWNERSHIP_CONFLICT':fault==='binding-pointer'?'INVALID_REFERENCE':'UNSUPPORTED_REPRESENTATION'});assert.equal(entries,0);}
         // A first-root conflict rejects before any artifact is opened; later
         // failures must close the already acquired descriptors as well.
@@ -73,7 +73,7 @@ try{
     assert.deepEqual(inventory(f.root),before);assert.equal(fs.existsSync(path.join(f.root,'.manifest.lock')),false);
     await f.s.withWriter(()=>{});
     restore?.();const restored=inventory(f.root);
-    equal(await analyzeFixtureCombinedReplay(f.options),golden.scenarios.scale.reports.full);
+    assertM2eReport(await analyzeFixtureCombinedReplay(f.options));
     assert.deepEqual(inventory(f.root),restored);await f.s.withWriter(()=>{});
     passed=true;console.log(JSON.stringify({passed,schema,fault,entries,opened,closed}));
 }finally{f.h.close();if(passed)evidence.disposeFixture(f.root,{recursive:true,force:true});else console.error(JSON.stringify({retainedFailedFixture:f.root,fault,entries}));}

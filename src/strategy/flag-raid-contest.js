@@ -1,3 +1,4 @@
+import {secondaryStepSupport} from './supported-contest.js';
 import {planGroupTravelDetour, groupDetourLimits, supportedGroupStep} from './group-travel-detour.js';
 // A small, temporary territory group. Inputs are validated by flag-raid.js.
 // Nominal strength is an admission heuristic, never a damage/survival proof.
@@ -19,6 +20,13 @@ export function validFlagContestState(s, previousTick, roster, flags, allowLocal
     if (s == null) return true;
     if (s.localMixed !== undefined && s.localMixed !== true ||
         s.localMixed === true && (allowLocalGroup !== true || s.phase === 'active' && s.mode !== 'travel')) return false;
+    if (s.localMelee !== undefined && s.localMelee !== true ||
+        s.localMelee === true && (allowLocalGroup !== true || s.localMixed === true || s.phase === 'active' && !['contest', 'stage'].includes(s.mode))) return false;
+    // A retained defense owns exactly one observed tick, never a renewed trip.
+    const retained = s.retainedAt !== undefined;
+    if (retained && (s.phase !== 'active' || s.localMelee !== true || s.mode !== 'contest' ||
+        !Number.isSafeInteger(s.retainedAt) || s.retainedAt !== previousTick || previousTick >= 2000 ||
+        !Number.isSafeInteger(s.defenseStarted) || previousTick - s.defenseStarted < flagContestLimits.defenseTicks)) return false;
     if (s.phase === 'cooldown') return Number.isSafeInteger(s.until) && s.until > previousTick && s.until <= previousTick + 5 &&
         (s.stalledFlagId === undefined || flags.some(f => f.id === s.stalledFlagId)) &&
         (s.defendedFlagId === undefined || flags.some(f => f.id === s.defendedFlagId)) &&
@@ -30,7 +38,7 @@ export function validFlagContestState(s, previousTick, roster, flags, allowLocal
         s.arrivalWait === s.started + flagContestLimits.lifetime && s.arrivalWait === previousTick && s.owner !== 'own' :
         Number.isSafeInteger(s.defenseStarted) && s.defenseStarted >= s.started && s.defenseStarted <= previousTick &&
         s.defenseStarted <= s.started + flagContestLimits.lifetime + flagContestLimits.captureWait &&
-        previousTick - s.defenseStarted < flagContestLimits.defenseTicks && s.arrivalWait === null && s.owner === 'own';
+        (retained || previousTick - s.defenseStarted < flagContestLimits.defenseTicks) && s.arrivalWait === null && s.owner === 'own';
     return s.phase === 'active' && ['travel', 'contest', 'stage'].includes(s.mode) && flags.some(f => f.id === s.flagId) &&
         (s.mode !== 'stage' || s.started > 1 && s.defenseStarted === null && s.arrivalWait === null) &&
         Array.isArray(s.ids) && s.ids.length === 4 && new Set(s.ids).size === 4 &&
@@ -41,9 +49,10 @@ export function validFlagContestState(s, previousTick, roster, flags, allowLocal
         ['own', 'enemy', 'neutral'].includes(s.owner);
 }
 
-export function planFlagContest(o, previous, previousFrame, { read, occupied, groupTravelDetour = false, localGroup = false }) {
+export function planFlagContest(o, previous, previousFrame, { read, occupied, groupTravelDetour = false, localGroup = false, partitionSupport = false }) {
     const work = { assessments: 0, neighbours: 0, supportPairs: 0, withdrawalSubsets: 0 };
-    let localMixed = previous?.localMixed === true;
+    let localMixed = previous?.localMixed === true, localMelee = previous?.localMelee === true;
+    const marker = () => localMixed ? {localMixed: true} : localMelee ? {localMelee: true} : {};
     const { tick, flags } = o;
     // Cooldown needs current income, not per-creep strength preparation.
     const income = [true, false].map(my => flags.filter(f => f.my === my).reduce((n, f) => n + f.scorePerTick, 0));
@@ -52,11 +61,11 @@ export function planFlagContest(o, previous, previousFrame, { read, occupied, gr
         ...(reason === 'stalled' && previous?.phase === 'active' ? { stalledFlagId: previous.flagId } : {}),
         ...(reason === 'defense-deadline' && previous?.phase === 'active' ? { defendedFlagId: previous.flagId } : {}),
         ...(previous?.phase === 'active' ? { ids: previous.ids.slice() } : {}),
-        ...(localMixed ? { localMixed: true } : {}) }, moves: new Map(),
-        diagnostic: { phase: 'withdraw', reason, income, work, ...(localMixed ? { localMixed: true } : {}) } });
-    if (localMixed && (!localGroup || !groupTravelDetour)) return withdraw('local-group-disabled');
+        ...marker() }, moves: new Map(),
+        diagnostic: { phase: 'withdraw', reason, income, work, ...marker() } });
+    if ((localMixed || localMelee) && (!localGroup || !groupTravelDetour)) return withdraw('local-group-disabled');
     if (previous?.phase === 'cooldown' && tick < previous.until) return { state: { ...previous }, moves: new Map(),
-        diagnostic: { phase: 'cooldown', reason: 'recovery', income, work, ...(localMixed ? { localMixed: true } : {}) } };
+        diagnostic: { phase: 'cooldown', reason: 'recovery', income, work, ...marker() } };
     const friends = o.myCreeps.filter(living), foes = o.enemies.filter(living);
     const parts = new Map([...friends, ...foes].map(c => {
         const counts = { attack: 0, ranged: 0, heal: 0, move: 0, nominalRole: null };
@@ -98,6 +107,10 @@ export function planFlagContest(o, previous, previousFrame, { read, occupied, gr
         }
         return nearest;
     };
+    // Stationary defense may share proximity with an ally that needs no heal
+    // and has the same escape buffer. This never grants travel or recruitment.
+    const quietSupport = group => friends.every(c => !weapon(c) || range(c, group[0]) > 3 || group.includes(c) ||
+        c.hits === c.hitsMax && parts.get(c.id).move > 0 && !c.fatigue && margin(c) >= 8);
     // A fresh quiet capture needs an ownership observation and scoring time.
     // This is an optimistic geometric lower bound, not a route guarantee.
     const captureFits = (flag, group) => {
@@ -108,14 +121,15 @@ export function planFlagContest(o, previous, previousFrame, { read, occupied, gr
     };
     const atOwnedFlag = (flag, group) => flag.my === true && group.every(c => range(c, flag) <= 3) &&
         group.slice(1).every(c => range(c, group[0]) <= 3);
-    const strength = (group, opposition, ownPower = me, foePower = enemy) => {
-        const outgoing = group.slice(1).reduce((n, c) => n + parts.get(c.id).ranged * 10 * ownPower.ranged * foePower.damage, 0);
+    const strength = (group, opposition, ownPower = me, foePower = enemy, melee = false) => {
+        const outgoing = group.slice(1).reduce((n, c) => n + (parts.get(c.id).ranged * 10 * ownPower.ranged +
+            (melee ? parts.get(c.id).attack * 30 * ownPower.attack : 0)) * foePower.damage, 0);
         const incoming = opposition.reduce((n, e) => n + (parts.get(e.id).attack * 30 * foePower.attack +
             parts.get(e.id).ranged * 10 * foePower.ranged) * ownPower.damage, 0);
         const healing = opposition.reduce((n, e) => n + parts.get(e.id).heal * 12 * foePower.heal, 0);
         return { strength: [outgoing, incoming, healing], favourable: outgoing > 1.25 * (incoming + healing) };
     };
-    const assess = (flag, group, defending = false) => {
+    const assess = (flag, group, defending = false, melee = false) => {
         work.assessments++;
         // Include reserve defenders and units that can threaten this group, not
         // just the unit standing on the objective. No distant allies are counted.
@@ -123,20 +137,27 @@ export function planFlagContest(o, previous, previousFrame, { read, occupied, gr
         // range-three support and one reserve step, before permitting contact.
         const memberRadius = defending || atOwnedFlag(flag, group) ? 15 : 6;
         const opposition = foes.filter(e => range(e, flag) <= 12 || group.some(c => range(c, e) <= memberRadius));
-        const assessment = strength(group, opposition);
+        const assessment = strength(group, opposition, me, enemy, melee);
         assessment.opposition = opposition;
         return assessment;
     };
     const guarded = f => armed.some(e => range(e, f) <= 6);
+    const singleMelee = (assessment, allowDisarmed = false) => assessment.opposition.length === 1 &&
+        (allowDisarmed ? parts.get(assessment.opposition[0].id).nominalRole === 'attack' :
+            pure(assessment.opposition[0], 'attack'));
+    const isolatedMelee = (flag, assessment, allowDisarmed = false) => singleMelee(assessment, allowDisarmed) &&
+        range(assessment.opposition[0], flag) <= 6;
     const ownsTerritory = flags.some(f => f.my === true);
-    let flag, group, assessment, mode = 'contest', started = tick, stalls = 0, defenseStarted = null, arrivalWait = null;
+    let flag, group, assessment, retentionDue = false, mode = 'contest', started = tick, stalls = 0, defenseStarted = null, arrivalWait = null;
     if (previous?.phase === 'active') {
         flag = flags.find(f => f.id === previous.flagId);
         group = previous.ids.map(id => friends.find(c => c.id === id));
         if (!group.every(c => c && health(c)) || !pure(group[0], 'heal') ||
-            (localMixed ? !localRoles(group, pure) || previous.mode !== 'travel' : !group.slice(1).every(c => pure(c, 'ranged_attack'))))
+            (localMixed ? !localRoles(group, pure) || previous.mode !== 'travel' :
+                localMelee ? !['contest', 'stage'].includes(previous.mode) || !group.slice(1).every(c => pure(c, 'attack')) :
+                    !group.slice(1).every(c => pure(c, 'ranged_attack'))))
             return withdraw('capability-or-health');
-        if (localMixed && group.every(c => margin(c) >= 8) && !closedSupport(group)) {
+        if ((localMixed || localMelee) && group.every(c => margin(c) >= 8) && !closedSupport(group)) {
             // Safe closure loss owns this observation's holds even when a stall
             // or strength check would also release. Urgent escape still wins.
             const released = withdraw('outside-support');
@@ -147,11 +168,47 @@ export function planFlagContest(o, previous, previousFrame, { read, occupied, gr
         mode = previous.mode;
         defenseStarted = previous.defenseStarted;
         arrivalWait = previous.arrivalWait;
-        assessment = assess(flag, group, defenseStarted !== null);
-        if (!assessment.favourable) return withdraw('unfavourable-strength');
+        assessment = assess(flag, group, defenseStarted !== null, localMelee);
+        retentionDue = localMelee && mode === 'contest' && defenseStarted !== null &&
+            tick - defenseStarted >= flagContestLimits.defenseTicks;
+        // Destroyed ATTACK parts do not clear an occupied flag. Continue this
+        // already-admitted contact against the sole nominally pure melee guard.
+        // A sole melee opponent leaving the flag's six-cell guard area does not
+        // end an admitted contest. The unchanged focus selection below then
+        // targets the flag, not the departing opponent. Staging stays leashed;
+        // strength, other-enemy pressure, support and the original clock remain.
+        // A harmless scout must not evict an occupied scoring defense. Retention
+        // ignores only bodies with no nominal weapon/heal role for isolation;
+        // strength still uses the complete opposition, including enemy healers.
+        const isolation = retentionDue ? {opposition:assessment.opposition.filter(e=>parts.get(e.id).nominalRole !== null)} : assessment;
+        if (localMelee && isolation.opposition.length &&
+            !(mode === 'contest' ? singleMelee(isolation, true) : isolatedMelee(flag, isolation, true))) return withdraw('guard-pressure');
+        if (!assessment.favourable) {
+            // Reserve strength forbids contact, but need not evict a quiet,
+            // established ranged defense before any member needs to escape.
+            // Own holds only: never approach, renew the clock or borrow support.
+            const quietDefense = !localMixed && !localMelee && defenseStarted !== null &&
+                tick - defenseStarted < flagContestLimits.defenseTicks && atOwnedFlag(flag, group) &&
+                group.every(c => !c.fatigue && margin(c) >= 8) && quietSupport(group);
+            if (quietDefense) return {
+                state: {...previous, ids:previous.ids.slice(), stalls:0,
+                    enemyHits:assessment.opposition.reduce((n,e)=>n+e.hits,0)},
+                moves:new Map(group.map(c=>[c.id,null])),
+                diagnostic:{phase:'guard',reason:'quiet-defense',flag:flags.indexOf(flag),budget:'defense',
+                    deadline:defenseStarted+flagContestLimits.defenseTicks,members:group.map(c=>o.creeps.indexOf(c)),
+                    income,strength:assessment.strength,work}
+            };
+            return withdraw('unfavourable-strength');
+        }
+        if (localMelee && flag.my !== true &&
+            !strength(group, assessment.opposition, modifiers(true, flag), modifiers(false, flag), true).favourable)
+            return withdraw('unfavourable-strength');
         // Staging never enters pressure to earn contact admission. Require an
         // observed supported assembly before handing off, on the same clock.
         if (mode === 'stage') {
+            // A distant melee lease is for this observed guarded enemy target,
+            // not permission to inherit ranged travel after ownership/guard loss.
+            if (localMelee && (flag.my !== false || !isolatedMelee(flag, assessment))) return withdraw('staging-target-lost');
             if (group.some(c => margin(c) < 8)) return withdraw('travel-pressure');
             if (!guarded(flag)) mode = 'travel';
             else if (ownsTerritory && range(group[0], flag) <= 24 && group.slice(1).every(c => range(c, group[0]) <= 3))
@@ -166,7 +223,7 @@ export function planFlagContest(o, previous, previousFrame, { read, occupied, gr
         const progressed = group.some(c => { const p = previousFrame?.find(p => p.id === c.id); return p && range(c, p) > 0; }) ||
             assessment.opposition.reduce((n, e) => n + e.hits, 0) < previous.enemyHits || own(flag) !== previous.owner;
         // Holding a defended flag while an assessed force approaches is useful
-        // work, bounded by the unchanged defense clock. Contact still stalls.
+        // work. The clock/retention checks below bound ownership; contact stalls.
         const guarding = flag.my === true && group.slice(1).every(c => range(c, flag) <= 3) &&
             (!assessment.opposition.some(weapon) || localDefense && !guarded(flag));
         stalls = progressed || guarding ? 0 : previous.stalls + 1;
@@ -177,6 +234,29 @@ export function planFlagContest(o, previous, previousFrame, { read, occupied, gr
         const healers = friends.filter(c => health(c) && pure(c, 'heal')).sort(order);
         const ranged = friends.filter(c => health(c) && pure(c, 'ranged_attack'));
         const defendedFlagId = previous?.phase === 'cooldown' ? previous.defendedFlagId : undefined;
+        // Only fresh ownership after the caller's real cohort refusal needs
+        // this partition proof. Existing owners keep their original lifecycle.
+        const partitions = new Map(), held = new Map();
+        const independentSupport = group => {
+            if (!partitionSupport) return true;
+            const ids = group.map(c => c.id), key = JSON.stringify(ids.slice().sort());
+            if (partitions.has(key)) return partitions.get(key);
+            const retained = friends.filter(c => !ids.includes(c.id));
+            const pairs = members => members.filter(weapon).length *
+                members.filter(c => parts.get(c.id).heal > 0).length;
+            // The canonical helper checks four current/next endpoints per
+            // physical weapon/healer pair. Charge its conservative upper bound
+            // once per partition, sharing the unchanged movement proof budget.
+            const supportedSet = members => {
+                const cost = 4 * pairs(members);
+                if (work.supportPairs + cost > flagContestLimits.supportPairs) return false;
+                work.supportPairs += cost;
+                return secondaryStepSupport(friends, members.map(c => c.id), held);
+            };
+            const supported = supportedSet(group) && supportedSet(retained);
+            partitions.set(key, supported);
+            return supported;
+        };
         const choices = [], objectives = flags.filter(f => f.scorePerTick >= 4 &&
             (guarded(f) || f.my !== true || f.id === defendedFlagId && income[0] >= income[1]));
         // Explain failed ordinary three-ranged admission without retaining a
@@ -246,6 +326,8 @@ export function planFlagContest(o, previous, previousFrame, { read, occupied, gr
                     // penalty. Keep the same observed opposition and strict
                     // margin after that single ownership change as well.
                     if (capturedPower && !strength(g, a.opposition, ...capturedPower).favourable) { reject('capture-strength'); continue; }
+                    // Pay support proofs only for otherwise eligible ownership.
+                    if (!independentSupport(g)) { reject('partition-support'); continue; }
                     choices.push({ flag: f, group: g, assessment: a, mode: staging ? 'stage' : contact ? 'contest' : 'travel',
                         localDefense,
                         swing: f.scorePerTick * (f.my === undefined ? 1 : 2), distance: range(h, f),
@@ -281,6 +363,7 @@ export function planFlagContest(o, previous, previousFrame, { read, occupied, gr
                     // stand-off damage credit. No contact permission is added.
                     const a = assess(f, g);
                     if (!a.favourable || !strength(g, a.opposition, ...capturedPower).favourable) continue;
+                    if (!independentSupport(g)) continue;
                     choices.push({flag: f, group: g, assessment: a, mode: 'travel', localMixed: true,
                         localDefense: false, swing: f.scorePerTick * (f.my === undefined ? 1 : 2),
                         distance: range(g[0], f), spread: Math.max(...g.slice(1).map(c => range(c, g[0])))});
@@ -290,9 +373,44 @@ export function planFlagContest(o, previous, previousFrame, { read, occupied, gr
         // Recover small quiet objectives only after every original ranged or
         // local-group choice fails. Require current range-three support rather
         // than starting another assembly. Reuse strength and fixed clocks;
-        // a three-point flag never grants new contact or defense admission.
+        // this ranged recovery grants no new contact or defense admission.
         if (!choices.length && tick > 1 && income[0] < income[1]) {
             collectChoices(flags.filter(f => f.scorePerTick === 3 && f.my !== true && !guarded(f)), true);
+        }
+        // Last refusal: use an already supported local melee formation against
+        // one isolated melee guard. Keep the original strength factor and clock;
+        // ranged/mixed groups above never acquire melee damage credit.
+        if (!choices.length && localGroup && groupTravelDetour && tick > 1 && income[0] < income[1]) {
+            const groups = healers.map(h => {
+                const melee = friends.filter(c => health(c) && pure(c, 'attack') && range(c, h) <= 3).sort(order);
+                const g = [h, ...melee];
+                return melee.length === 3 && closedSupport(g) && g.every(c => c.hits === c.hitsMax && !c.fatigue && margin(c) >= 8) ? g : null;
+            }).filter(Boolean);
+            const collectMelee = (targets, staging = false) => {
+                for (const f of targets) {
+                    if (f.my !== false || !guarded(f)) continue;
+                    for (const g of groups) {
+                        const distance = range(g[0], f);
+                        if (staging ? distance <= 24 || distance - 24 > flagContestLimits.lifetime :
+                            distance > 24 || g.some(c => range(c, f) > 32)) continue;
+                        if (!captureFits(f, g) || work.assessments >= flagContestLimits.assessments) continue;
+                        const a = assess(f, g, false, true);
+                        if (!isolatedMelee(f, a) || range(a.opposition[0], f) !== 0 || !a.favourable ||
+                            !strength(g, a.opposition, modifiers(true, f), modifiers(false, f), true).favourable) continue;
+                        if (!independentSupport(g)) continue;
+                        choices.push({flag: f, group: g, assessment: a, mode: staging ? 'stage' : 'contest', localMelee: true,
+                            localDefense: false, swing: f.scorePerTick * 2, distance: range(g[0], f), spread: Math.max(...g.slice(1).map(c => range(c, g[0])))});
+                    }
+                }
+            };
+            collectMelee(objectives);
+            // Keep every existing choice first. A guarded three-point flag is
+            // a final recovery tier under the same strength/support/clock gates.
+            if (!choices.length && groups.length) collectMelee(flags.filter(f => f.scorePerTick === 3));
+            // Only after all local choices fail, reuse quiet bounded staging.
+            // Handoff spends the same clock and retains the same four actors.
+            if (!choices.length && groups.length) collectMelee(objectives, true);
+            if (!choices.length && groups.length) collectMelee(flags.filter(f => f.scorePerTick === 3), true);
         }
         choices.sort((a, b) => Number(a.localDefense) - Number(b.localDefense) ||
             (a.mode === 'stage') - (b.mode === 'stage') || (b.mode === 'contest') - (a.mode === 'contest') ||
@@ -305,19 +423,38 @@ export function planFlagContest(o, previous, previousFrame, { read, occupied, gr
         // Keep ordinary ranking within that set and retry the original if alone.
         const selected = previous?.phase === 'cooldown' && previous.stalledFlagId !== undefined ?
             choices.find(c => c.flag.id !== previous.stalledFlagId) ?? choices[0] : choices[0];
-        ({ flag, group, assessment, mode, localMixed = false } = selected);
+        ({ flag, group, assessment, mode, localMixed = false, localMelee = false } = selected);
     }
     if (mode === 'contest' && group.some(c => range(c, flag) > 32)) return withdraw('objective-leash');
     const healer = group[0], guns = group.slice(1), assembled = guns.every(c => range(c, healer) <= 3);
+    const meleeGuard = localMelee ? (retentionDue ?
+        assessment.opposition.find(e=>parts.get(e.id).nominalRole === 'attack') : assessment.opposition[0]) ?? null : null;
+    const otherPressure = p => armed.some(e => e !== meleeGuard &&
+        range(p, e) - (parts.get(e.id).ranged ? 3 : 1) - (parts.get(e.id).move ? 1 : 0) < 8);
+    if (localMelee && group.some(otherPressure)) return withdraw('travel-pressure');
     if (mode !== 'contest' && group.some(c => margin(c) < 8)) return withdraw('travel-pressure');
-    if (guns.some(c => armed.some(e => parts.get(e.id).attack && range(c, e) <= 1 + (parts.get(e.id).move ? 1 : 0))))
+    if (guns.some(c => armed.some(e => e !== meleeGuard && parts.get(e.id).attack && range(c, e) <= 1 + (parts.get(e.id).move ? 1 : 0))))
         return withdraw('melee-contact');
     if (margin(healer) < 1 || !assembled && group.some(c => margin(c) < 8)) return withdraw('unsafe-assembly');
     // Only observed local arrival can hand travel over to a fixed defense budget.
     // A successful move proposal or a distant scout capture cannot renew travel.
     const arrived = assembled && group.every(c => range(c, flag) <= 3);
     if (defenseStarted !== null) {
-        if (tick - defenseStarted >= flagContestLimits.defenseTicks) return withdraw('defense-deadline');
+        if (tick - defenseStarted >= flagContestLimits.defenseTicks) {
+            // Keep an income-critical captured flag occupied without chasing.
+            // All role/health/strength/pressure checks above still apply; unlike
+            // ordinary defense, every retained tick also requires closed support,
+            // observed local arrival and a weapon standing on the scoring cell.
+            const retain = localMelee && mode === 'contest' && tick < 2000 && flag.my === true &&
+                arrived && guns.some(c => range(c, flag) === 0) && closedSupport(group) && !guarded(flag) &&
+                income[0] > income[1] && income[0] - flag.scorePerTick <= income[1] + flag.scorePerTick;
+            if (!retain) return withdraw('defense-deadline');
+            return {state: {phase:'active', mode, flagId:flag.id, ids:group.map(c=>c.id), started,
+                defenseStarted, arrivalWait:null, stalls:0, enemyHits:assessment.opposition.reduce((n,e)=>n+e.hits,0),
+                owner:'own', retainedAt:tick, ...marker()}, moves:new Map(group.map(c=>[c.id,null])),
+                diagnostic: {phase:'guard', reason:'territory', flag:flags.indexOf(flag), budget:'retention', deadline:tick+1,
+                    members:group.map(c=>o.creeps.indexOf(c)), income, strength:assessment.strength, work, ...marker()}};
+        }
         if (flag.my !== true) return withdraw('territory-lost');
     } else if (arrived && flag.my === true) {
         defenseStarted = tick;
@@ -331,26 +468,26 @@ export function planFlagContest(o, previous, previousFrame, { read, occupied, gr
         // Hold once; do not start defense until ownership is actually reported.
         arrivalWait = tick;
     }
-    const guards = assessment.opposition.filter(e => weapon(e) && range(e, flag) <= 6)
+    const guards = assessment.opposition.filter(e => (weapon(e) || e === meleeGuard) && range(e, flag) <= 6)
         .sort((a, b) => range(a, healer) - range(b, healer) || order(a, b));
     const focus = guards[0] ?? flag;
-    // A flag capture alone does not establish this mixed quartet's local
-    // arrival. Keep its travel phase/helper until the actual defense handoff.
+    // Ownership alone is not local arrival. Keep quiet detour groups travelling
+    // until defense starts; guarded-target contact retains its existing phase.
     const phase = arrivalWait !== null ? 'capture-pending' : !assembled ? 'assemble' : mode === 'stage' ||
-        mode === 'travel' && (flag.my !== true || localMixed && defenseStarted === null) ? 'travel' :
+        mode === 'travel' && (flag.my !== true || (localMixed || groupTravelDetour && !guards.length) && defenseStarted === null) ? 'travel' :
         guards.length ? 'engage' : flag.my === true ? 'guard' : 'capture';
     const state = { phase: 'active', mode, flagId: flag.id, ids: group.map(c => c.id), started, defenseStarted, arrivalWait, stalls,
         enemyHits: assessment.opposition.reduce((n, e) => n + e.hits, 0), owner: own(flag),
-        ...(localMixed ? { localMixed: true } : {}) };
+        ...marker() };
     const diagnostic = { phase, reason: 'territory', flag: flags.indexOf(flag),
         budget: defenseStarted !== null ? 'defense' : arrivalWait !== null ? 'capture-confirmation' : 'travel',
         deadline: defenseStarted !== null ? defenseStarted + flagContestLimits.defenseTicks :
             arrivalWait !== null ? arrivalWait + flagContestLimits.captureWait : started + flagContestLimits.lifetime,
         members: group.map(c => o.creeps.indexOf(c)), income, strength: assessment.strength, work,
-        ...(localMixed ? { localMixed: true } : {}) };
+        ...marker() };
     let moves = new Map(group.map(c => [c.id, null]));
     const reserved = new Set();
-    const detour = groupTravelDetour ? planGroupTravelDetour(o, {state, moves, diagnostic}, {read}) : null;
+    const detour = groupTravelDetour ? planGroupTravelDetour(o, {state, moves, diagnostic}, {read, meleeGuard}) : null;
     if (detour) {
         diagnostic.detour = {status: detour.status, reason: detour.reason, work: detour.work};
         if (Object.entries(detour.work).some(([key, value]) => value > groupDetourLimits[key])) return withdraw('work-limit');
@@ -364,11 +501,12 @@ export function planFlagContest(o, previous, previousFrame, { read, occupied, gr
     if (detour?.status === 'planned') {
         moves = detour.moves;
         work.neighbours = detour.work.neighbours;
-        work.supportPairs = detour.work.supportPairs;
+        work.supportPairs += detour.work.supportPairs;
     } else for (const c of mode === 'stage' && assembled ? group : [...guns, healer]) {
         if (arrivalWait !== null || c.fatigue || c === healer && !assembled) continue;
         const target = !assembled ? healer : focus;
-        const desired = !assembled ? 3 : c === healer ? guards.length ? 5 : 1 : guards.length ? 3 : flag.my === true ? 3 : 0;
+        const desired = !assembled ? 3 : c === healer ? guards.length ? localMelee ? 4 : 5 : 1 :
+            guards.length ? localMelee ? 1 : 3 : flag.my === true ? 3 : 0;
         const current = Math.max(0, range(c, target) - desired);
         const currentManhattan = Math.abs(c.x - target.x) + Math.abs(c.y - target.y);
         if (!current) continue;
@@ -378,7 +516,8 @@ export function planFlagContest(o, previous, previousFrame, { read, occupied, gr
             const p = { x: c.x + dx, y: c.y + dy }, distance = Math.max(0, range(p, target) - desired);
             const manhattan = Math.abs(p.x - target.x) + Math.abs(p.y - target.y);
             if (p.x < 0 || p.x > 99 || p.y < 0 || p.y > 99 || (distance > current || distance === current && manhattan >= currentManhattan) || occupied.has(cell(p)) || reserved.has(cell(p)) || read(p) !== 0) continue;
-            if (!assembled || mode !== 'contest' ? margin(p) < 8 : c === healer ? margin(p) < 1 :
+            if (localMelee && mode === 'contest' ? otherPressure(p) || c === healer && margin(p) < 1 :
+                !assembled || mode !== 'contest' ? margin(p) < 8 : c === healer ? margin(p) < 1 :
                 armed.some(e => parts.get(e.id).attack && range(p, e) <= 1 + (parts.get(e.id).move ? 1 : 0))) continue;
             // Check the changing pair only; earlier pairs were already certified.
             if (!supported(c, p)) continue;
@@ -397,7 +536,8 @@ export function supportFlagWithdrawal(o, contest, escapes, margin) {
     const ids = contest.state.ids, group = ids.map(id => o.myCreeps.find(c => c.id === id));
     const release = () => { delete contest.state.ids; };
     if (!group.every(c => c && health(c) && !c.fatigue) || !pure(group[0], 'heal') ||
-        (contest.state.localMixed === true ? !localRoles(group) : !group.slice(1).every(c => pure(c, 'ranged_attack'))) ||
+        (contest.state.localMixed === true ? !localRoles(group) :
+            !group.slice(1).every(c => pure(c, contest.state.localMelee === true ? 'attack' : 'ranged_attack'))) ||
         !group.slice(1).every(c => range(c, group[0]) <= 3)) return release();
     const current = group.map(margin), next = group.map(c => escapes.get(c.id) ?? c), after = next.map(margin);
     // Reuse the army's buffered-escape boundary. Below it, every actor keeps its

@@ -8,7 +8,7 @@ import {DatabaseSync} from 'node:sqlite';
 import * as core from '../../tools/replay-store.js';
 import * as catalog from '../../tools/replay-catalog.js';
 import {makeFixture} from './replay-combined-analysis-m2e-store.js';
-import {logical,json,clock} from './replay-review-m2f-helpers.js';
+import {logical,json,clock,isPrimaryFailure} from './replay-review-m2f-helpers.js';
 const schema=Number(process.argv[2]),f=await makeFixture(schema),roots=[f.root];let mode='none',escaped,attempts={},primary=null,changed=false;
 process.stderr.write(`Retained M2f fault fixture ${f.root}\n`);
 const wrap=opener=>async options=>{
@@ -29,7 +29,7 @@ fs.unlinkSync=p=>{const r=native.unlink(p),cleanupFault=['body','postcommit','cl
 const receipts=[];
 try{
  for(const fault of ['transaction-begin','transaction-commit','body'])for(const value of [null,new Error('primary')]){
-  mode=fault;primary=value;attempts={};changed=false;const before=observedLogical(f.root);await assert.rejects(update(q),e=>e===primary);assert.equal(changed,false);assert.deepEqual(observedLogical(f.root),before);assert.equal(attempts.owner,1);assert.equal(attempts.lock,1);assert.equal(attempts.ownerFile,1);assert.throws(()=>escaped.readReviewCheckpoint({recordKey:q,taskId:q.taskId}),{code:'CLOSED'});mode='none';await f.s.withWriter(()=>{});retainReceipt({fault,primary:value===null?'null':'Error',attempts,precommitUnchanged:true});
+  mode=fault;primary=value;attempts={};changed=false;const before=observedLogical(f.root);await assert.rejects(update(q),e=>isPrimaryFailure(e,primary,...(fault==='body'?['rollback-after-rollback']:[])));assert.equal(changed,false);assert.deepEqual(observedLogical(f.root),before);assert.equal(attempts.owner,1);assert.equal(attempts.lock,1);assert.equal(attempts.ownerFile,1);assert.throws(()=>escaped.readReviewCheckpoint({recordKey:q,taskId:q.taskId}),{code:'CLOSED'});mode='none';await f.s.withWriter(()=>{});retainReceipt({fault,primary:value===null?'null':'Error',attempts,precommitUnchanged:true});
  }
  mode='postcommit';attempts={};changed=false;const before=observedLogical(f.root);const restore=clock('2026-10-06T00:01:00.000Z');try{await assert.rejects(update(q),{message:'database-close'});}finally{restore();}assert.equal(changed,true);const after=observedLogical(f.root);assert.equal(BigInt(after.store_meta[0].generation),BigInt(before.store_meta[0].generation)+1n);assert.equal(attempts.database,1);assert.equal(attempts.owner,1);assert.equal(attempts.lock,1);assert.equal(attempts.ownerFile,1);
  mode='none';evidence.observe('pre-retry',()=>({root:f.root,attempts}));const retry=await update(q);assert.equal(retry.changed,false);assert.deepEqual(observedLogical(f.root),after);assert.equal(retry.checkpoints.claimedAt.value,'2026-10-06T00:01:00.000Z');retainReceipt({fault:'postcommit',committed:true,attempts,retry});
@@ -44,7 +44,7 @@ try{
   evidence.snapshot(f.root,'pre-recovery');fs.utimesSync(path.join(f.root,'.manifest.lock'),new Date(0),new Date(0));
   await assert.rejects(update(recoveryRequest),{code:'RECOVERY_REQUIRED'});
   mode='recovery';primary=value;attempts={};changed=false;
-  await assert.rejects(opener({root:f.root,mode:'write',recover:true,fault:boundary=>{if(boundary==='recovery-commit')throw primary;}}),e=>e===primary).finally(()=>evidence.observe('recovery-call',()=>({root:f.root,mode,attempts:{...attempts},files:evidence.fileState(f.root)})));
+  await assert.rejects(opener({root:f.root,mode:'write',recover:true,fault:boundary=>{if(boundary==='recovery-commit')throw primary;}}),e=>isPrimaryFailure(e,primary,'lock-release','owner-file')).finally(()=>evidence.observe('recovery-call',()=>({root:f.root,mode,attempts:{...attempts},files:evidence.fileState(f.root)})));
   assert.equal(changed,false);assert.equal(attempts.rollback,1);assert.equal(attempts.database,1);assert.equal(attempts.lock,2);assert.equal(attempts.ownerFile,1);
   mode='none';evidence.snapshot(f.root,'failed-recovery');evidence.observe('pre-retry',()=>({root:f.root,attempts}));const recovered=await opener({root:f.root,mode:'write',recover:true});recovered.close();assert.deepEqual(observedLogical(f.root),before);
   assert.equal((await update(recoveryRequest)).changed,true);assert.equal((await update(recoveryRequest)).changed,false);

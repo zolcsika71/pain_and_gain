@@ -38,10 +38,10 @@ Explicit failure flags preserve primary errors, including null.
 
 ## Independent oracle
 
-Before implementation, `/tmp/pain-gain-m2e.vjGeD5/published/` exported only BASE's
+Before implementation, the fixture generator exported only BASE's
 tooling, runtime code, synthetic tests/fixtures and package metadata, not captures.
 Every exported source was byte-compared with Git. The retained generator
-`/tmp/pain-gain-m2e.vjGeD5/freeze.mjs` and finalization script hashed the copied
+the fixture generator and finalization script hashed the copied
 pure declarations and input recipe, froze 30 scenarios in both report modes and
 checked the scale known answers. No candidate analyzer supplied expectations.
 
@@ -61,9 +61,32 @@ two verified score sources, player1 mapping, unique offset +1, associated build
 `a` repeated 64 times, two noncausal event associations and unknown terminal state.
 Full/compact assertions use their respective existing field locations.
 
+### Match identity compatibility
+
+The frozen metadata body contains `game._id = "game"` and the request names
+`replay-ref-101`. The parser used to generate the frozen inputs is
+Git blob `529424496ee0fc0cc92804a3aafc0b447a321064` from
+`859f5ab33ac4b9385e70b04c273fad79a5897527`. The analyzer at that commit
+accepted the response for slot mapping.
+The synchronous v2 analyzer at `5f7f637fce6cb4da7c85ca4f0c244241a208e58a`
+reports `match-identity-disagrees`. Both versions receive the same 302-byte
+metadata response in the metadata scenario.
+
+The [supplemental receipt](../../tests/fixtures/replay-combined-analysis-m2e-identity-oracle.json)
+records the changed hashes and failure counts. To reproduce it, export
+`tools/` and `package.json` from each commit into separate temporary directories.
+Generate each scenario with the unchanged recipe and the original
+`tools/replay-logs.js`. Write its manifest and files under a temporary
+`replay_logs/` directory with no local build ID. Run each exported
+`analyzeReplay` with the recipe's replay and fingerprint selections in both
+report modes. The original export reproduced all 60 frozen reports byte for
+byte before the later export supplied the supplemental hashes. Unchanged
+reports still use the original expectations. Selected artifact hashes and
+resource limits continue to use the original qualification inputs.
+
 ## Development history (not final qualification)
 
-All logs and command receipts are retained in `/tmp/pain-gain-m2e.vjGeD5/`.
+All logs and command receipts are retained in the local evidence archive.
 
 1. Initial parity: 62/64. The adversarial conflicting-build recipe was correctly
    rejected by the public writer's replay/build association rule under both
@@ -81,7 +104,7 @@ All logs and command receipts are retained in `/tmp/pain-gain-m2e.vjGeD5/`.
    was copied or hashed for preservation. This incident must not be omitted from
    claims about the task's execution.
 3. First copied-CLI control failed with empty output because a `/var` alias did
-   not match the module's canonical `/private/var` main-entry check. Canonical
+   not match the module’s main-entry check against the canonical temporary path. Canonical
    temporary-root construction corrected the harness; both actual CLI modes
    then matched frozen expectations under a SQLite-denying import hook.
 4. Connection-close injection first targeted the open handle's earlier identity
@@ -163,7 +186,7 @@ Independent review identified two uncovered admission checks. New isolated
 reproduced both defects before correction: **12/16 failed, four valid controls
 passed**, under schemas 1 and 2. Every negative failed with missing expected
 rejection and recorded one combined analyzer entry. Complete logs and retained
-failed synthetic fixture paths are in `/tmp/pain-gain-m2e-correction.QEv5Y3/`.
+failed synthetic fixture paths are in the local evidence archive.
 The new [correction receipt](replay-storage-v3-m2e-validation-run-2026-10-06.json)
 is separate from the immutable historical run receipt above.
 

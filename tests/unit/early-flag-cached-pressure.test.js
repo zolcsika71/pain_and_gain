@@ -161,7 +161,7 @@ test('incomparable pressure alternatives cannot cause cached-target oscillation'
 });
 test('replacement still respects eligible/blocked flags and keeps the other scout distinct', () => {
     const w = world(); let p = step(w); arrive(w, p); pressure(w, true); w.tick = 2;
-    const previous = {...p.state, blocked: [{actorId: 'scout1', targetId: 'near', until: 8}]};
+    const previous = {...p.state, blocked: [{actorId: 'scout1', targetId: 'near', until: p.state.lastTick + 3}]};
     p = step(w, previous);
     assert.notEqual(assigned(p)?.targetId, 'near');
     assert(!p.diagnostic.targets.some(([actor, flag]) => w.creeps[actor].id === 'scout1' && w.flags[flag].id === 'near'));

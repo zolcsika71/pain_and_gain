@@ -2,7 +2,7 @@ import * as evidence from './qualification-evidence.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
-import {makeFixture} from './replay-combined-analysis-m2e-store.js';
+import {loadFrozenGenerator} from './replay-frozen-fixture-generator.js';
 import {retireFixtureScore} from '../../tools/replay-score-retirement-fixture.js';
 import {golden,request,key,seed,hash,json,logical,artifacts,clock,filesFor,expectedRetirement} from './replay-score-retirement-m2h-helpers.js';
 import {measure} from './replay-score-retirement-m2h-measure.js';
@@ -11,7 +11,7 @@ const schedule=golden.scales.find(s=>s.schema===schema&&s.R===R&&s.F===F),save=(
 const qFor=(root,kind)=>({root,schemaVersion:schema,replayId:'b'.repeat(24),fingerprint:golden.scoreFingerprints[kind]});
 const output=v=>{const result={phase,schema,R,F,...v,elapsedMs:performance.now()-started,cpu:process.cpuUsage(cpu),maxRssBytes:process.resourceUsage().maxRSS*1024};assert.ok(result.maxRssBytes<=256*1048576,'256 MiB RSS limit');assert.ok(Buffer.byteLength(json(result))<=512*1024);console.log(json(result));};
 if(phase==='generate'){
- for(const name of ['tests/fixtures/replay-combined-analysis-m2e-recipe.js','tests/fixtures/replay-combined-analysis-m2e-definitions.js','tests/fixtures/replay-combined-analysis-m2e-store.js','tools/replay-logs.js'])assert.equal(hash(fs.readFileSync(new URL('../../'+name,import.meta.url))),golden.sources[name].sha256);
+ const makeFixture=await loadFrozenGenerator(golden.sources,receipts);
  const stores=[];
  for(const [i,root]of roots.entries()){
   const N=[10,1000][i],f=await makeFixture(schema,'scale',{root,count:N,large:true});await seed(f,R,F);f.h.close();

@@ -2,7 +2,7 @@ import * as evidence from './qualification-evidence.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
-import {makeFixture} from './replay-combined-analysis-m2e-store.js';
+import {loadFrozenGenerator} from './replay-frozen-fixture-generator.js';
 import {updateFixtureReviewCheckpoint} from '../../tools/replay-review-fixture.js';
 import {recordKey} from '../../tools/replay-store.js';
 import {golden,hash,json,logical,artifacts,clock,measure} from './replay-review-m2f-helpers.js';
@@ -11,7 +11,7 @@ const save=(name,v)=>fs.writeFileSync(path.join(receipts,name),json(v));
 const load=name=>JSON.parse(fs.readFileSync(path.join(receipts,name)));
 const output=v=>{const result={phase,schema,...v,elapsedMs:performance.now()-started,cpu:process.cpuUsage(cpu),maxRssBytes:process.resourceUsage().maxRSS*1024};assert.ok(result.maxRssBytes<=256*1048576);assert.ok(Buffer.byteLength(json(result))<=512*1024);console.log(json(result));};
 if(phase==='generate'){
- for(const name of ['tests/fixtures/replay-combined-analysis-m2e-recipe.js','tests/fixtures/replay-combined-analysis-m2e-definitions.js','tests/fixtures/replay-combined-analysis-m2e-store.js','tools/replay-logs.js'])assert.equal(hash(fs.readFileSync(new URL('../../'+name,import.meta.url))),golden.exports[name].sha256);
+ const makeFixture=await loadFrozenGenerator(golden.exports,receipts);
  const stores=[];
  for(const [i,root]of roots.entries()){
   const count=[10,1000][i],f=await makeFixture(schema,'scale',{root,count,large:true});

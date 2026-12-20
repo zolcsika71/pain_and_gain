@@ -89,6 +89,7 @@ note right of TwoWing : Observed formation assembly, compact approach, two-tick 
 note left of TwoWing : Optional mode=compact: gapped travel, then serial contact reform.\nOne mover, fixed32 reform intervals within original64 lifetime;\n<=10 support proofs vs original modes5, same4-query ceiling.\nObserved completion -> lane-preserving contact approach, no pincer planning.\nPartial translation/pressure/priority failure releases all; default mode unchanged.\nRoute preparations<=4 even with zero queries; finite gate rows.\nApproach only: known blocked diagonal -> unique clear component, same query.\nOriginal occupancy/support/pressure checks still admit the actual step.
 Loop --> Execute : choose and issue movement\nwith optional scout fallback / healer escort
 Execute --> Movement : combat objective or pure-healer support,\nthen first flag fallback
+note bottom of Movement : First-loss review closed.\nCommand-44 melee movement proposal remains unimplemented.
 note right of Movement : Optional scout hold (default off):\nunassigned, healthy MOVE-only scout\nwithin two of owned first flag, no nearby enemy.\nAllocation overrides and escort retain priority.
 Movement --> Eligibility : functioning weapons / HEAL and range
 Execute --> Closing : default-off; ordinary healer hold only AFTER owners/retreat\nknown flags, terrain, occupancy and healing/support bands
@@ -117,8 +118,9 @@ note right of RangedScreen : Readiness survives every peer stay/move envelope; n
 Execute --> Debug : escort hold, fatigue pause, or move attempt\nwith actual return code
 Loop --> Execute : execute tactics after movement
 Execute --> Healing : choose available healing
+note left of Healing : Heal-part protection is parked in the retained trial builds.\nDefault off. Native redirect execution and effects remain unverified.
 Execute --> Combat : choose compatible attacks
-note right of Combat : Guarded equal-range ranged spillover trial:\nfull observation and neutral modifiers required;\nonly earlier accepted compatible melee funds\na tick-local nominal budget. No action reordering.\nUnknown evidence keeps baseline targeting.
+note right of Combat : Guarded equal-range ranged spillover trial:\nfull observation and neutral modifiers required;\naccepted compatible weapon prefixes fund\na bounded tick-local nominal budget. Melee-backed\nredirects retain eligibility; ranged-backed proof\npermits one attempted redirect per tick.\nUnknown evidence keeps baseline targeting.
 Healing --> Eligibility : functioning HEAL, range, target
 Combat --> Eligibility : functioning ATTACK / RANGED_ATTACK,\nrange, target
 Execute --> API : heal / rangedHeal / attack / rangedAttack
@@ -139,11 +141,25 @@ component "src/strategy/flag-raid.js\\nflagRaidExperiment=false" as FlagRaid
 Loop --> FlagRaid : exclusive territory/selective-contest profile; current observations
 FlagRaid --> Execute : complete objective-owner map; same single direct movement pass
 FlagRaid --> Debug : optional flagRaid ownership/evasion masks, targets and bounded work
+component "src/strategy/opening-melee-cohort.js\nraidOpeningCohortExperiment=false\nneutralCohortCaptureExperiment=false" as BirthCohort
+FlagRaid --> BirthCohort : tick1 current12 support before fresh territory;\nexisting owners/escape first; optional held-donor single-remote assembly
+BirthCohort --> FlagRaid : twelve owned holds/steps before ordinary allocation;\nobserved receiver coverage before peel/stage; retained7 hold; expiry49, no rearm
+BirthCohort --> FlagRaid : observed cross-band separation before unchanged assault admission;\nno new movement pass or assault clock
+BirthCohort --> FlagRaid : optional one neutral target; scarcity-first complete follower lists;\nobserved pending/ownership or abort retires before guarded ordinary handoff
+note right of BirthCohort : Existing bounded assembly/peel fields; current donor bands.\nJoint selected5+held2 and retained7 endpoint proofs, <=4 calls.\nPaid route refusal keeps proved holds; no second group field.\nOriginal expiry49/3 failed attempts; no rearm or assumed arrival.\nExact enabled source has local normal/adverse qualification; native proof/CPU/wins unqualified.
+FlagRaid --> FlagRaid : idle supported subgroup rendezvous; observed healer handoff\nvalidated donor/receiver/goal binding, no clock; existing owners keep priority
 note right of FlagRaid : Scout cappers; army travels to safe flags from the opening.\\nRaid-time escort/rejoin bypassed; ordinary profiles unchanged.\\n<=2 native queries/maxOps1000;112 escape/travel neighbours.\\nArmy graph <=10000 cells/80000 edges;10000 terrain reads.\\nPlain/current-empty steps and fresh threat buffers; no assumed vacating.\\nNo formation, resolved capture/HP, CPU or victory guarantee.
 
 component "src/strategy/flag-raid-contest.js" as FlagContest
 FlagRaid --> FlagContest : validated observation; <=4 pinned members
 FlagContest --> FlagRaid : supported steps/holds; emergency escape reserves first
 note right of FlagContest : Valuable flags; flag-adjusted nominal advantage.\n<=27 assessments /32 neighbours /192 pair checks.\n48-tick deadline,3 stalls,5-tick cooldown; no searches.\nFresh reinforcement/health/support gates; no victory guarantee.
+
+component "src/strategy/concentrated-assault.js\nraidConcentratedAssaultExperiment=false" as Assault
+FlagRaid --> Assault : raid/local/detour required; fresh quartet rejection only;\nseparate five-member state, one attempt per match
+Assault --> FlagRaid : five owned assembly/contact/withdrawal holds or steps;\nreserve before other raid moves;48-tick assault +5-tick withdrawal
+Assault --> FlagRaid : distant assembled force: transient preparation request;\nidle regroup reuses quiet staging, no assault clock or focus
+Assault --> Execute : loop passes current-range melee focus;\nexisting single action pass and healing unchanged
+note right of Assault : Missing support/death/timeout spends attempt.\nSurvivors return to bounded raid evasion/holds, not pursuit.\nFallback does not certify support or survival.\nAll gates remain off; no native victory claim.
 
 @enduml

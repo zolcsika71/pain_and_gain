@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
+import {isCorpusScan} from './replay-review-m2f-helpers.js';
 
 export function measure(root,selectedPaths){
  const selected=new Set(selectedPaths.map(p=>root+'/'+p)),native={prepare:DatabaseSync.prototype.prepare,exec:DatabaseSync.prototype.exec,close:DatabaseSync.prototype.close},saved={},fds=new Map(),dbs=new Set(),plans=[];
@@ -23,7 +24,7 @@ export function measure(root,selectedPaths){
  DatabaseSync.prototype.prepare=function(sql){dbs.add(this);count(sql);const isPage=sql.includes('FROM reviews AS r');if(isPage)m.pages++;
   if(/^(SELECT|DELETE|UPDATE|INSERT) /i.test(sql)&&!sql.includes('store_meta')){
    m.diagnosticQueries++;const plan=native.prepare.call(this,'EXPLAIN QUERY PLAN '+sql).all(...Array((sql.match(/\?/g)??[]).length).fill(null));
-   for(const p of plan){const corpus=/\bSCAN\b/.test(p.detail)&&p.detail!=='SCAN CONSTANT ROW';if(corpus)m.corpusScans++;assert.ok(!corpus,p.detail);}plans.push({sql,plan});
+   for(const p of plan){const corpus=isCorpusScan(sql,p.detail)&&p.detail!=='SCAN CONSTANT ROW';if(corpus)m.corpusScans++;assert.ok(!corpus,p.detail);}plans.push({sql,plan});
   }
   assert.ok(!/SELECT .*\bvalue\b.* FROM reviews/i.test(sql),'Review projection hydration');
   const s=native.prepare.call(this,sql),get=s.get,all=s.all,iterate=s.iterate,run=s.run,db=this,rows=n=>{m.rows+=n;if(isPage)m.reviewerRows+=n;assert.ok(m.rows<=45000,'absolute returned-row ceiling');};

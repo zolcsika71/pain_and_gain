@@ -91,6 +91,22 @@ export function unsupportedEscapeRejoinExercise(opening,tail,{required=false}={}
 export function unarmedContestApproachExercise(opening,tail,{required=false}={}){
     return selectedExercise(opening,tail,'unarmedContestApproachTicks','unarmedContestApproachTickIds','unarmed-contest-approach-exercise-audit-missing',required);
 }
+// Metric bookkeeping only; this does not qualify a runtime or replace a full
+// audit. A future qualified reviewer must supply these bound metrics. A marker,
+// another mechanism or an unbound count cannot qualify this distinct gate.
+export function openingCohortExercise(opening,tail,{required=false,expectedBuild,reviewerSha256}={}){
+    const fields=['openingCohortTicks','openingCohortTickIds','openingCohortBuild','openingCohortReviewerSha256'];
+    for(const metrics of [opening,tail]){
+        if(!required&&!fields.some(k=>Object.hasOwn(metrics,k)))continue;
+        need(fields.every(k=>Object.hasOwn(metrics,k)),'opening-cohort-exercise-audit-missing');
+        need(/^[a-f0-9]{64}$/.test(expectedBuild)&&/^[a-f0-9]{64}$/.test(reviewerSha256)&&
+            metrics.openingCohortBuild===expectedBuild&&metrics.openingCohortReviewerSha256===reviewerSha256,
+            'opening-cohort-exercise-binding');
+    }
+    const result=selectedExercise(opening,tail,'openingCohortTicks','openingCohortTickIds','opening-cohort-exercise-audit-missing',required);
+    need(result.tickIds.every(t=>t<=48),'opening-cohort-exercise-window');
+    return result;
+}
 export function prepareEvaluationJob(root,p,j){
     const dir=path.join(root,'jobs',j.id);fs.mkdirSync(path.join(root,'jobs'),{recursive:true,mode:0o700});
     const a=p.adapter;pin(a.template,a.templateHash);const template=read(a.template);
@@ -211,6 +227,9 @@ export async function collectEvaluationJob(root,p,j,{execute=execFileSync}={}){
     const healerHold=quietHealerEscapeHoldExercise(a,b,{required:p.gates.exerciseField==='quietHealerEscapeHoldTicks'});
     const unsupportedRejoin=unsupportedEscapeRejoinExercise(a,b,{required:p.gates.exerciseField==='unsupportedEscapeRejoinTicks'});
     const unarmedApproach=unarmedContestApproachExercise(a,b,{required:p.gates.exerciseField==='unarmedContestApproachTicks'});
+    const openingRequired=p.gates.exerciseField==='openingCohortTicks',openingReviewer=p.adapter.executionHelpers['review-slot.py'];
+    const openingCohort=openingCohortExercise(a,b,{required:openingRequired,expectedBuild:p.variants[j.variant].build,
+        reviewerSha256:openingReviewer});
     const result={matchId:j.matchId,build:p.variants[j.variant].build,metadataResult,opponentBinding:transport.opponentBinding,
         valid:issues.length===0&&a.observableAcceptance&&b.observableAcceptance&&healing.observableAcceptance&&(!middle||middle.observableAcceptance)&&cpu<p.gates.cpuStopMs,
         issues,cpuMaxMs:cpu,passagePlannedTicks,bufferedGroupTicks,urgentPairHandoffTicks,quietRangedConstraintTicks,ownedTargetTravelTicks:ownedTravel.ticks,occupiedFlagApproachTicks:occupiedApproach.ticks,occupiedFlagApproachOpeningTicks:occupiedApproach.opening,occupiedFlagApproachTailTicks:occupiedApproach.tail,occupiedFlagApproachTickIds:occupiedApproach.tickIds,scoutTwoStepRetentionTicks:scoutRetention.ticks,scoutTwoStepRetentionOpeningTicks:scoutRetention.opening,scoutTwoStepRetentionTailTicks:scoutRetention.tail,scoutTwoStepRetentionTickIds:scoutRetention.tickIds,armyFieldTicks:armyField.ticks,armyFieldOpeningTicks:armyField.opening,armyFieldTailTicks:armyField.tail,armyFieldTickIds:armyField.tickIds,quietHealerEscapeHoldTicks:healerHold.ticks,quietHealerEscapeHoldOpeningTicks:healerHold.opening,quietHealerEscapeHoldTailTicks:healerHold.tail,quietHealerEscapeHoldTickIds:healerHold.tickIds,map:a.mapChecksum,ownSide:identity.ownSlot,diagnosticTicks:a.diagnosticTicks+b.diagnosticTicks,
@@ -218,6 +237,10 @@ export async function collectEvaluationJob(root,p,j,{execute=execFileSync}={}){
         unsupportedEscapeRejoinTailTicks:unsupportedRejoin.tail,unsupportedEscapeRejoinTickIds:unsupportedRejoin.tickIds,
         unarmedContestApproachTicks:unarmedApproach.ticks,unarmedContestApproachOpeningTicks:unarmedApproach.opening,
         unarmedContestApproachTailTicks:unarmedApproach.tail,unarmedContestApproachTickIds:unarmedApproach.tickIds,
+        openingCohortTicks:openingCohort.ticks,openingCohortOpeningTicks:openingCohort.opening,
+        openingCohortTailTicks:openingCohort.tail,openingCohortTickIds:openingCohort.tickIds,
+        ...(openingRequired||openingCohort.ticks?{openingCohortBuild:p.variants[j.variant].build,
+            openingCohortReviewerSha256:openingReviewer}:{}),
         openingSurvivors:a.rows.at(-1).friendsAlive,tailSurvivors:b.rows.at(-1).friendsAlive,
         finalIncome:[b.rows.at(-1).ourIncomeRate,b.rows.at(-1).enemyIncomeRate],
         transport:{gets:transport.requests.length,bytes:transport.requests.reduce((n,x)=>n+x.bytes,0),shutdown:transport.shutdown},

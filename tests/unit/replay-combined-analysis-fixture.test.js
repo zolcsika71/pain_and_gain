@@ -1,3 +1,4 @@
+import {assertM2eReport,expectedM2eFailures,historicalM2eOracle as golden} from '../fixtures/replay-combined-analysis-m2e-expected.js';
 import * as evidence from '../fixtures/qualification-evidence.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -14,7 +15,6 @@ import {recordKey,recordOwner} from '../../tools/replay-store.js';
 import {payloadPath,digestChunks} from '../../tools/replay-store-payloads.js';
 import {scoreSourceFingerprint,validateScoreBody} from '../../tools/replay-logs.js';
 import {chunks} from '../fixtures/replay-combined-analysis-m2e-store.js';
-const golden=JSON.parse(fs.readFileSync(new URL('../fixtures/replay-combined-analysis-m2e-oracle.json',import.meta.url)));
 const equal=(actual,expected)=>assert.equal(JSON.stringify(actual),JSON.stringify(expected));
 async function fixture(t,schema,variant='scale',options){const f=await makeFixture(schema,variant,options);t.after(()=>{f.h.close();evidence.disposeFixture(f.root,{recursive:true,force:true});});return f;}
 async function rejectsUnchanged(f,expected,options=f.options){const before=inventory(f.root);await assert.rejects(analyzeFixtureCombinedReplay(options),expected);assert.deepEqual(inventory(f.root),before);assert.equal(fs.existsSync(path.join(f.root,'.manifest.lock')),false);await f.s.withWriter(()=>{});}
@@ -26,7 +26,7 @@ for(const schema of [1,2])for(const fault of ['binding-pointer','binding-role','
 for(const schema of [1,2])for(const variant of variants)test(`M2e schema ${schema}: frozen ${variant} full/compact parity and preservation`,async t=>{
     const f=await fixture(t,schema,variant),before=inventory(f.root);
     for(const reportMode of ['full','compact']){
-        const report=await analyzeFixtureCombinedReplay({...f.options,reportMode});equal(report,golden.scenarios[variant].reports[reportMode]);assert.equal(hash(JSON.stringify(report)+'\n'),golden.scenarios[variant].reportHashes[reportMode]);
+        const report=await analyzeFixtureCombinedReplay({...f.options,reportMode});assertM2eReport(report,variant,reportMode);
     }
     assert.deepEqual(inventory(f.root),before);await f.s.withWriter(()=>{});
 });
@@ -43,7 +43,7 @@ for(const schema of [1,2])test(`M2e schema ${schema}: explicit options, aggregat
     await assert.rejects(f.s.withReadSnapshot({combinedSelection:{...combinedSelection,scoreFingerprints:oversized}},()=>{}),{code:'RESOURCE_LIMIT'});
     await assert.rejects(f.s.withReadSnapshot({combinedSelection:{replayId:f.options.replayId,logFingerprints:singleOversized}},()=>{}),{code:'RESOURCE_LIMIT'});
     let escaped;const before=inventory(f.root);await assert.rejects(f.s.withReadSnapshot({combinedSelection},view=>{escaped=view;assert.equal(view.records.size,4);assert.equal(view.maps.size,1);assert.ok(Object.isFrozen(view.combinedSelection().logKeys));throw null;}),e=>e===null);
-    assert.throws(()=>escaped.combinedSelection(),{code:'CLOSED'});assert.deepEqual(inventory(f.root),before);equal(await analyzeFixtureCombinedReplay(f.options),golden.scenarios.scale.reports.full);
+    assert.throws(()=>escaped.combinedSelection(),{code:'CLOSED'});assert.deepEqual(inventory(f.root),before);assertM2eReport(await analyzeFixtureCombinedReplay(f.options));
 });
 for(const schema of [1,2])test(`M2e schema ${schema}: selected unavailable logs never become partial score success`,async t=>{
     const f=await fixture(t,schema);await rejectsUnchanged(f,{code:'UNAVAILABLE'},{...f.options,fingerprints:['f'.repeat(64)]});
@@ -76,9 +76,9 @@ for(const schema of [1,2])for(const fault of ['score-pending','score-retiring','
 });
 
 for(const schema of [1,2])test(`M2e schema ${schema}: optional score map, retired scores, exact large ordinals and fixed requests`,async t=>{
-    const f=await fixture(t,schema),r=f.data.manifest.scoreRecords[0],owner=recordOwner(key(r,'score')),mapId='f'.repeat(64);
+    const f=await fixture(t,schema),r=f.data.manifest.scoreRecords[0],owner=recordOwner(key(r,'score')),mapId=f.data.manifest.replays[0].mapId;
+    // The combined selection shares the replay's map with its log records.
     await f.s.withWriter(w=>w.transaction(tx=>{
-        tx.insertEntity({kind:'map',key:mapId,ordinal:1,value:{path:'missing-score-map.json',hash:mapId}});
         tx.insertEntity({kind:'retired',key:recordKey({collection:'score',replayId:f.options.replayId,fingerprint:'f'.repeat(64)}),ordinal:9223372036854775807n});
         for(const {key:k}of f.refs)tx.setProperty({owner:recordOwner(k),pointer:'/ordinalProbe',ordinal:9223372036854775807n,value:null});
     }));
@@ -99,7 +99,7 @@ for(const schema of [1,2])for(const primary of ['error','null','none'])test(`M2e
     fs.closeSync=fd=>{if(handles.delete(fd)){closes++;native.close(fd);throw closeError;}return native.close(fd);};
     try{await assert.rejects(analyzeFixtureCombinedReplay(f.options),e=>e===(primary==='none'?closeError:primaryError));assert.equal(closes,opens);assert.equal(handles.size,0);}
     finally{Object.assign(fs,{openSync:native.open,closeSync:native.close,fstatSync:native.stat});}
-    assert.deepEqual(inventory(f.root),before);await f.s.withWriter(()=>{});equal(await analyzeFixtureCombinedReplay(f.options),golden.scenarios.scale.reports.full);
+    assert.deepEqual(inventory(f.root),before);await f.s.withWriter(()=>{});assertM2eReport(await analyzeFixtureCombinedReplay(f.options));
 });
 
 // Valid reserved extensions, preserving the exact mandatory output checkpoint.
@@ -123,13 +123,13 @@ for(const schema of [1,2])test(`M2e schema ${schema}: shared expanded metadata e
             while(left>0){const pointer=Buffer.byteLength('/extra-'+i++),size=Math.min(1048576,left-pointer);assert.ok(size>=2);values.push('x'.repeat(size-2));left-=size+pointer;}
             if(over&&c===1)values[values.length-1]+='x';await extend(f,collection,values);
         }
-        if(over)await rejectsUnchanged(f,{code:'RESOURCE_LIMIT'});else equal(await analyzeFixtureCombinedReplay(f.options),golden.scenarios.scale.reports.full);
+        if(over)await rejectsUnchanged(f,{code:'RESOURCE_LIMIT'});else assertM2eReport(await analyzeFixtureCombinedReplay(f.options));
     }
 });
 for(const schema of [1,2])test(`M2e schema ${schema}: union handle cap and individual property caps`,async t=>{
-    const exact=await fixture(t,schema);await extend(exact,'score',['x'.repeat(1048574)]);equal(await analyzeFixtureCombinedReplay(exact.options),golden.scenarios.scale.reports.full);
+    const exact=await fixture(t,schema);await extend(exact,'score',['x'.repeat(1048574)]);assertM2eReport(await analyzeFixtureCombinedReplay(exact.options));
     const over=await fixture(t,schema);await extend(over,'log',['x'.repeat(1048575)]);await rejectsUnchanged(over,{code:'RESOURCE_LIMIT'});
-    const handles=await fixture(t,schema);await extend(handles,'log',Array.from({length:122},()=>null));await extend(handles,'score',Array.from({length:122},()=>null));equal(await analyzeFixtureCombinedReplay(handles.options),golden.scenarios.scale.reports.full);
+    const handles=await fixture(t,schema);await extend(handles,'log',Array.from({length:122},()=>null));await extend(handles,'score',Array.from({length:122},()=>null));assertM2eReport(await analyzeFixtureCombinedReplay(handles.options));
     const plus=await fixture(t,schema);await extend(plus,'log',Array.from({length:123},()=>null));await extend(plus,'score',Array.from({length:122},()=>null));await rejectsUnchanged(plus,{code:'RESOURCE_LIMIT'});
 });
 
@@ -147,7 +147,7 @@ test('M2e v2 synchronous combined API and actual CLI remain SQLite-free',t=>{
     const analyzer=path.join(root,'tools/replay-analysis.js'),before=inventory(root);
     for(const reportMode of ['full','compact']){
         const args=[golden.scenarios.scale.reports.full.replayId,...['0'.repeat(64),'0'.repeat(63)+'1'],'--score',...golden.scenarios.scale.reports.full.selectedScoreFingerprints,...(reportMode==='full'?['--full-detail']:[])];
-        const p=evidence.captureSpawnSync(process.execPath,['--import',deny,analyzer,...args],{cwd:root,encoding:'utf8',timeout:15000,maxBuffer:8*1048576});assert.equal(p.status,Number(golden.scenarios.scale.reports[reportMode].summary.fail>0),p.stderr);assert.ok(p.stdout.length,p.stderr||'CLI did not run');equal(JSON.parse(p.stdout),golden.scenarios.scale.reports[reportMode]);
+        const p=evidence.captureSpawnSync(process.execPath,['--import',deny,analyzer,...args],{cwd:root,encoding:'utf8',timeout:15000,maxBuffer:8*1048576});assert.equal(p.status,Number(expectedM2eFailures('scale',reportMode)>0),p.stderr);assert.ok(p.stdout.length,p.stderr||'CLI did not run');assertM2eReport(JSON.parse(p.stdout),'scale',reportMode);
     }
     assert.deepEqual(inventory(root),before);
 });
@@ -187,7 +187,7 @@ for(const schema of [1,2])for(const primary of ['null','error','none'])test(`M2e
     DatabaseSync.prototype.close=function(){nativeClose.call(this);if(readTransaction){closes++;throw Error('db-close');}};
     try{await assert.rejects(analyzeFixtureCombinedReplay(f.options),e=>primary==='none'?e.message==='db-close':e===expected);assert.equal(closes,1);}
     finally{DatabaseSync.prototype.close=nativeClose;fs.openSync=nativeOpen;fs.fstatSync=nativeStat;}
-    assert.deepEqual(inventory(f.root),before);equal(await analyzeFixtureCombinedReplay(f.options),golden.scenarios.scale.reports.full);
+    assert.deepEqual(inventory(f.root),before);assertM2eReport(await analyzeFixtureCombinedReplay(f.options));
 });
 
 for(const schema of [1,2])test(`M2e schema ${schema}: raw score caps remain distinct from semantic malformed bodies`,async t=>{

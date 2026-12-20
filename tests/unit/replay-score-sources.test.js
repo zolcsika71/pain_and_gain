@@ -18,7 +18,7 @@ const replayId = '6abd7222b72ca0c20fa0bce2';
 const sha256 = value => createHash('sha256').update(value).digest('hex');
 
 function workspace(t) {
-    const root = evidence.evidenceTemp(path.join(os.tmpdir(), 'pain-gain-score-'));
+    const root = evidence.evidenceTemp(path.join(fs.realpathSync(os.tmpdir()), 'pain-gain-score-'));
     const cache = path.join(root, 'cache');
     fs.mkdirSync(cache);
     t.after(() => evidence.disposeFixture(root, { recursive: true, force: true }));

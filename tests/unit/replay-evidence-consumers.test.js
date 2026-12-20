@@ -11,7 +11,7 @@ import {mapChecksum,sha256,summarizeDiagnosticCoverage} from '../../tools/replay
 import {fixture,inventory} from '../fixtures/replay-analysis-command-fixture.js';
 import {logical} from '../fixtures/replay-log-review-command-fixture.js';
 const taskId='codex/synthetic-consumers',buildId='a'.repeat(64);
-const deps=['tools/historical-index.js','tools/scout-hold-screen.js','tools/replay-analysis.js','tools/replay-score-analysis.js','tools/replay-logs.js','tools/replay-authority-guard.js','tools/replay-store-payloads.js','tools/retrieval-files.js','src/config.js','src/debug/build-id.js'];
+const deps=['tools/historical-index.js','tools/scout-hold-screen.js','tools/replay-analysis.js','tools/replay-score-analysis.js','tools/replay-logs.js','tools/replay-authority-guard.js','tools/replay-store-payloads.js','tools/replay-production-scope.js','tools/retrieval-files.js','src/config.js','src/debug/build-id.js'];
 const claim=d=>{for(const r of [...d.manifest.records,...(d.manifest.scoreRecords??[])])r.reviews={[taskId]:{claimedAt:'synthetic',examinedAt:'synthetic',completedAt:null,unknown:[null,false]},other:{claimedAt:'prior'}};};
 async function make(t,kind='log',variant='cpu',transform){
     const f=await fixture(t,kind,variant,{transform:d=>{claim(d);transform?.(d);}});

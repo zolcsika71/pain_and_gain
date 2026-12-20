@@ -17,7 +17,7 @@ const modules=new Map([
 ]);
 registerHooks({resolve(s,c,next){
     if(s==='./config.js'&&c.parentURL?.endsWith('/src/loop.js'))return{url:'data:text/javascript,'+encodeURIComponent(
-        'export const oneScoutFlagExperiment=false;export const oneHealerEscortExperiment=true;export const scoutHoldExperiment=false;export const squadPairExperiment=false;export const secondaryObjectiveExperiment=false;export const healerUsefulClosingExperiment=true;'),shortCircuit:true};
+        `export * from ${JSON.stringify(new URL('../../src/config.js', import.meta.url).href)}; export const healerUsefulClosingExperiment = true;`),shortCircuit:true};
     const source=modules.get(s);return source?{url:'data:text/javascript,'+encodeURIComponent(source),shortCircuit:true}:next(s,c);
 }});
 const {runTick}=await import('../../src/loop.js');

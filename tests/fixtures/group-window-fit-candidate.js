@@ -28,7 +28,8 @@ const data = source => 'data:text/javascript;base64,' + Buffer.from(source).toSt
 const source = beforePreparationSource; // Preserve the rejected policy comparison exactly.
 const url = data(windowFitSource(source));
 export const planWindowFitDetour = (await import(url)).planGroupTravelDetour;
-const contest = fs.readFileSync(new URL('../../src/strategy/flag-raid-contest.js', import.meta.url), 'utf8');
+const contest = fs.readFileSync(new URL('../../src/strategy/flag-raid-contest.js', import.meta.url), 'utf8')
+    .replace("from './supported-contest.js'", `from ${JSON.stringify(new URL('../../src/strategy/supported-contest.js', import.meta.url).href)}`);
 assert.equal(contest.split("'./group-travel-detour.js'").length, 2);
 export const planWindowFitContest = (await import(data(contest.replace("'./group-travel-detour.js'", JSON.stringify(url))))).planFlagContest;
 const stalledUrl = data(windowFitSource(source, {afterStall: true}));

@@ -97,8 +97,8 @@ function cacheFrame(values, { id = replayId, tick = 72, encoding = 'gzip', malfo
     return Buffer.concat([header, key, payload, metadata]);
 }
 
-function workspace(t, tempDir = os.tmpdir()) {
-    const root = evidence.evidenceTemp(path.join(tempDir, 'pain-gain-replay-'));
+function workspace(t) {
+    const root = evidence.evidenceTemp(path.join(fs.realpathSync(os.tmpdir()), 'pain-gain-replay-'));
     const cache = path.join(root, 'cache');
     fs.mkdirSync(cache);
     t.after(() => evidence.disposeFixture(root, { recursive: true, force: true }));
@@ -106,9 +106,7 @@ function workspace(t, tempDir = os.tmpdir()) {
 }
 
 function isolatedCliWorkspace(t) {
-    // Qualification owns its canonical tmp root; ordinary CLI fixtures use the
-    // canonical macOS temp root, not the /var alias returned by os.tmpdir().
-    const fixture = workspace(t, evidence.evidenceEnabled() ? os.tmpdir() : '/private/tmp');
+    const fixture = workspace(t);
     const toolsDir = path.join(fixture.root, 'tools');
     // Include static and deferred authority dependencies, as other CLI fixtures do.
     fs.cpSync(new URL('../../tools/', import.meta.url), toolsDir, { recursive: true });

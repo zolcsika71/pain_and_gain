@@ -15,9 +15,9 @@ replaceOnce('\n            let best=null;', `\n            const healers=has(c,'
 replaceOnce('if(!best||compare(score,best.score)>0)best={p,score};',
     `if(healers.length)score.push(-Math.min(...healers.map(h=>range(p,h))));
                 if(!best||compare(score,best.score)>0)best={p,score};`);
-// These are the only static imports in the copied planner; preserve runtime
+// These are the seven static imports in the copied planner; preserve runtime
 // helpers and gates, replacing neither support nor path admission.
-for (const name of ['early-flag-priority', 'flag-raid-contest', 'paired-retreat','melee-travel-passage'])
+for (const name of ['early-flag-priority', 'flag-raid-contest', 'paired-retreat','melee-travel-passage', 'opening-melee-cohort', 'concentrated-assault', 'group-travel-detour'])
     replaceOnce(`from './${name}.js'`, `from '${new URL(`${name}.js`, url).href}'`);
 export const healerTie = (await import('data:text/javascript;base64,' +
     Buffer.from(text).toString('base64'))).planFlagRaid;

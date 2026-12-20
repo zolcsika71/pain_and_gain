@@ -31,6 +31,21 @@ the boundaries below instead of stopping after analysis or a proposed plan.
 Complete one coherent improvement during this run, with up to three
 investigate–implement–verify iterations if needed.
 
+Keep one strategic candidate in progress. Start from the current checkpoint and
+finish its next discriminating step before proposing another gameplay branch.
+Prepare one experiment packet with hypothesis, primary metric, source/input
+bindings, selected regression checks, resource limits and stopping rules.
+Use two independent reviews: the packet before execution, then actual results
+and integration before retention. Run routine local commands within that scope
+without separate approval loops; retain all native authorization boundaries.
+Run the primary before broad qualification and reuse unchanged accepted results
+through exact bindings. Use useful parallel agents with non-overlapping scopes.
+
+For the next five sessions, put observed phase times (investigation,
+implementation, validation, review, match preparation, documentation) in the task
+packet; unknown times stay unknown. Record hypothesis-to-competitive-decision
+latency and the reason for any external wait. Avoid duplicated narrative histories.
+
 For each iteration:
 - Identify a concrete failure or weakness and cite its supporting evidence.
 - State the proposed correction and observable acceptance criteria.
@@ -87,3 +102,4 @@ Begin with repository inspection, then proceed with the authorized work.
 Run this in terminal:
 
 caffeinate -dims
+caffeinate -dis -t 28800

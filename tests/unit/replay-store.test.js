@@ -685,7 +685,11 @@ test('M1 regression: review lookup reflects original-property checkpoint updates
     const updated=s.getReview(k,taskId).value;assert.equal(updated['unknown/name~'],false);assert.equal(Object.hasOwn(updated,'__proto__'),true);assert.deepEqual(updated.__proto__,{retained:true});
     assert.equal(Object.getPrototypeOf(updated),Object.prototype);
     await s.withWriter(w=>w.transaction(tx=>{for(let i=0;i<129;i++)tx.setProperty({owner,pointer:'/extra'+i,ordinal:6+i,value:i});}));
-    s.resetMetrics();assert.equal(s.getReview(k,taskId).kind,'structured');assert.ok(s.metrics.rows<=130);assert.equal(s.metrics.payloadReadBytes,0);
+    s.resetMetrics();
+    assert.equal(s.getReview(k,taskId).kind,'structured');
+    // One map-repair schema row, one review, and 128 properties plus one overflow probe.
+    assert.equal(s.metrics.rows,1+1+129);
+    assert.equal(s.metrics.payloadReadBytes,0);
     assert.equal(properties(s,owner)['/examinedAt'],expected.examinedAt);
 });
 
@@ -697,6 +701,29 @@ test('claim-commit failure, changed destinations and evidence-only forged refere
     await assert.rejects(s.withWriter(w=>w.transaction(tx=>{tx.insertEntity({kind:'record',key:recordKey(k),ordinal:0,value:{mapId}});tx.finishPublication({recordKey:k,payloadRefs:[ref]});})),{code:'INVALID_ARTIFACT'});
     await s.withWriter(async w=>{ref=await w.publishPayload({owner,pointer:'/summary',role:'summaries',evidenceOnly:true,source:jsonChunks({v:0}),...expected});w.transaction(tx=>{tx.insertEntity({kind:'record',key:recordKey(k),ordinal:0,value:{mapId}});tx.finishPublication({recordKey:k,payloadRefs:[ref]});});});
     fs.writeFileSync(path.join(s.root,ref.path),'changed');await assert.rejects(s.withWriter(w=>w.publishPayload({owner,pointer:'/summary',role:'summaries',evidenceOnly:true,source:jsonChunks({v:0}),...expected})),{code:'INVALID_ARTIFACT'});
+});
+
+test('writer acquires the lock when its prior owner releases between stat and open', async t => {
+    const store = await fixture(t);
+    const lock = path.join(store.root, '.manifest.lock');
+    fs.writeFileSync(lock, JSON.stringify({pid: process.pid, token: 'prior'}), {flag: 'wx'});
+    const open = fs.openSync;
+    let released = false;
+    t.mock.method(fs, 'openSync', (file, ...args) => {
+        if (file === lock && !released) {
+            fs.unlinkSync(lock);
+            released = true;
+        }
+        return open(file, ...args);
+    });
+    let calls = 0;
+    await store.withWriter(() => {
+        calls++;
+        assert.ok(released);
+        assert.notEqual(JSON.parse(fs.readFileSync(lock, 'utf8')).token, 'prior');
+    });
+    assert.equal(calls, 1);
+    assert.equal(fs.existsSync(lock), false);
 });
 
 test('two processes serialize updates and one output owner; live/stale/malformed locks',async t=>{

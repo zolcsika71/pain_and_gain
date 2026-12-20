@@ -53,10 +53,10 @@ export function captureReturnWitness(actor, flag, observation, terrainAt) {
 
 const url = new URL('../../src/strategy/flag-raid.js', import.meta.url);
 let source = readFileSync(url, 'utf8');
-const seam = 'const available=f=>f.my!==true&&!claimed.has(f.id)&&margin(f)>=3&&';
+const seam = '!blocked.some(b=>b.actorId===c.id&&b.targetId===f.id);';
 assert.equal(source.split(seam).length, 2);
-source = source.replace(seam, seam + 'context.escapeAdmission(c,f)&&');
-for (const name of ['early-flag-priority', 'flag-raid-contest', 'paired-retreat','melee-travel-passage']) {
+source = source.replace(seam, seam.replace(';', '&&context.escapeAdmission(c,f);'));
+for (const name of ['early-flag-priority', 'flag-raid-contest', 'paired-retreat','melee-travel-passage', 'opening-melee-cohort', 'concentrated-assault', 'group-travel-detour']) {
     const from = `from './${name}.js'`; assert.equal(source.split(from).length, 2);
     source = source.replace(from, `from '${new URL(`${name}.js`, url).href}'`);
 }

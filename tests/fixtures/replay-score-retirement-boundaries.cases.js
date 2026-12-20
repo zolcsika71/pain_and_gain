@@ -11,6 +11,7 @@ import {payloadPath} from '../../tools/replay-store-payloads.js';
 import {retireFixtureScore as retire} from '../../tools/replay-score-retirement-fixture.js';
 import {chunks} from '../fixtures/replay-combined-analysis-m2e-store.js';
 import {fixture,request,key,logical,artifacts,database,expectedRetirement,expectedPhase,filesFor,task,complete,hash,golden} from '../fixtures/replay-score-retirement-m2h-helpers.js';
+import {isPrimaryFailure} from './replay-review-m2f-helpers.js';
 import {measure} from '../fixtures/replay-score-retirement-m2h-measure.js';
 import {expectedRetirement as frozenRetirement} from '../fixtures/replay-score-retirement-m2h-expected.js';
 
@@ -109,7 +110,7 @@ for(const schema of [1,2])for(const mode of ['descriptor','owner-write','shared-
  const before=observedlogical(f.root),native={open:fs.openSync,readFile:fs.readFileSync,writeFile:fs.writeFileSync,read:fs.readSync,close:fs.closeSync,unlink:fs.unlinkSync};let fd,closes=0,ownerRemovals=0;
  fs.openSync=(p,...a)=>{const r=native.open(p,...a);if(mode==='descriptor'&&p===f.root+'/manifest.json'||mode==='owner-write'&&/\.manifest\.lock\..*\.tmp$/.test(p)||mode==='shared-hash'&&p===target)fd=r;return r;};
  fs.readFileSync=(p,...a)=>{if(mode==='descriptor'&&p===fd)throw primary;return native.readFile(p,...a);};fs.writeFileSync=(p,...a)=>{if(mode==='owner-write'&&p===fd)throw primary;return native.writeFile(p,...a);};fs.readSync=(p,...a)=>{if(mode==='shared-hash'&&p===fd)throw primary;return native.read(p,...a);};fs.closeSync=p=>{const r=native.close(p);if(p===fd){fd=undefined;closes++;throw Error('secondary-close');}return r;};fs.unlinkSync=p=>{const r=native.unlink(p);if(mode==='owner-write'&&/\.manifest\.lock\..*\.tmp$/.test(p)){ownerRemovals++;throw Error('secondary-owner-file');}return r;};
- try{await assert.rejects(mode==='shared-hash'?f.s.withWriter(w=>w.publishOutput({recordKey:key(q),path:selected[0].path,source:[],expectedHash:selected[0].hash,expectedBytes:Number(selected[0].bytes)})):retire(q),e=>e===primary);}finally{Object.assign(fs,{openSync:native.open,readFileSync:native.readFile,writeFileSync:native.writeFile,readSync:native.read,closeSync:native.close,unlinkSync:native.unlink});}assert.equal(closes,1);assert.equal(ownerRemovals,mode==='owner-write'?1:0);assert.deepEqual(observedlogical(f.root),before);assert.ok(!fs.readdirSync(f.root).some(n=>n.startsWith('.manifest.lock')));await f.s.withWriter(()=>{});
+ try{await assert.rejects(mode==='shared-hash'?f.s.withWriter(w=>w.publishOutput({recordKey:key(q),path:selected[0].path,source:[],expectedHash:selected[0].hash,expectedBytes:Number(selected[0].bytes)})):retire(q),e=>isPrimaryFailure(e,primary,mode==='owner-write'?'secondary-owner-file':'secondary-close'));}finally{Object.assign(fs,{openSync:native.open,readFileSync:native.readFile,writeFileSync:native.writeFile,readSync:native.read,closeSync:native.close,unlinkSync:native.unlink});}assert.equal(closes,1);assert.equal(ownerRemovals,mode==='owner-write'?1:0);assert.deepEqual(observedlogical(f.root),before);assert.ok(!fs.readdirSync(f.root).some(n=>n.startsWith('.manifest.lock')));await f.s.withWriter(()=>{});
 });
 
 function observedlogical(root){const value=logical(root);evidence.observe('logical',()=>({root,value,files:evidence.fileState(root)}));return value;}

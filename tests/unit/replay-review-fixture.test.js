@@ -2,7 +2,6 @@ import * as evidence from '../fixtures/qualification-evidence.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import os from 'node:os';
 import test from 'node:test';
 import {fork,spawnSync} from 'node:child_process';
 import {updateFixtureReviewCheckpoint as update} from '../../tools/replay-review-fixture.js';
@@ -14,15 +13,13 @@ import {payloadPath,digestChunks} from '../../tools/replay-store-payloads.js';
 import {chunks} from '../fixtures/replay-combined-analysis-m2e-store.js';
 import {golden,clock,logical,database,measure,json} from '../fixtures/replay-review-m2f-helpers.js';
 import {child} from '../fixtures/replay-score-analysis-m2d-process.js';
-import {phase} from '../fixtures/replay-review-m2f-process.js';
+import {runResourceGate} from '../fixtures/replay-review-m2f-process.js';
 const request=(f,collection='log',action='claim',taskId='codex/m2f-test')=>({root:f.root,schemaVersion:f.schema,collection,replayId:f.options.replayId,fingerprint:collection==='log'?f.options.fingerprints[0]:f.options.scoreFingerprints[0],taskId,action});
 const owner=(q)=>({kind:'review',key:JSON.stringify([recordKey(q),q.taskId])});
 async function unchanged(f,q,code){const before=observedLogical(f.root);await assert.rejects(update(q),{code});assert.deepEqual(observedLogical(f.root),before);assert.ok(!fs.existsSync(path.join(f.root,'.manifest.lock')));await f.s.withWriter(()=>{});}
 for(const schema of [1,2])test(`M2f schema ${schema}: exact 10/1000 and 600 MiB resource gate`,async t=>{
- const roots=[10,1000].map(()=>evidence.evidenceTemp(path.join(fs.realpathSync(os.tmpdir()),'pain-gain-store-v3-fixture-'))),receipts=evidence.evidenceTemp(path.join(os.tmpdir(),'pain-gain-m2f-gate-'));
- t.diagnostic(JSON.stringify({roots,receipts}));const worker=new URL('../fixtures/replay-review-m2f-worker.js',import.meta.url).pathname;
- const runs=[];for(const [name,deadline]of [['generate',60000],['operations',30000],['preservation',60000]])runs.push(await phase(['--max-old-space-size=192',worker,name,String(schema),receipts,...roots],deadline,receipts,name==='generate'?'generation':name));
- t.diagnostic(JSON.stringify(runs));
+ const worker = new URL('../fixtures/replay-review-m2f-worker.js', import.meta.url).pathname;
+ await runResourceGate(t, {milestone: 'm2f', worker, schema});
 });
 for(const schema of [1,2])for(const scenario of golden.scenarios)test(`M2f schema ${schema}: v2 ${scenario.collection}/${scenario.name}/${scenario.action}/${scenario.taskId}`,async t=>{
  const f=await makeFixture(schema);t.after(()=>f.h.close());t.diagnostic(`Retained fixture ${f.root}`);
@@ -107,7 +104,7 @@ for(const schema of [1,2])test(`M2f schema ${schema}: selected metadata corrupti
   ["UPDATE maps SET path=(SELECT path FROM outputs WHERE collection='log')",[],'OWNERSHIP_CONFLICT'],
   ["INSERT INTO retired VALUES (?,?,?,?,0)",['log',q.replayId,q.fingerprint,recordKey(q)],'INVALID_REFERENCE'],
  ];
- for(const [sql,args,code]of cases){const before=observedLogical(f.root);database(f.root,db=>{db.exec('BEGIN');db.prepare(sql).run(...args);db.exec('COMMIT');});await unchanged(f,q,code);database(f.root,db=>{db.exec('PRAGMA foreign_keys=OFF;BEGIN');for(const table of ['records','reviews','properties','replays','outputs','maps','retired']){db.exec(`DELETE FROM ${table}`);for(const row of before[table]){const keys=Object.keys(row),s=db.prepare(`INSERT INTO ${table} (${keys.join(',')}) VALUES (${keys.map(()=>'?').join(',')})`);s.run(...Object.values(row));}}db.exec('COMMIT');});assert.deepEqual(observedLogical(f.root),before);}
+ for(const [sql,args,code]of cases){const before=observedLogical(f.root);database(f.root,db=>{db.exec('BEGIN');db.prepare(sql).run(...args);db.exec('COMMIT');});await unchanged(f,q,code);database(f.root,db=>{db.exec('PRAGMA foreign_keys=OFF;BEGIN');for(const table of ['records','reviews','properties','replays','outputs','maps','retired']){db.exec(`DELETE FROM ${table}`);const columns=db.prepare(`PRAGMA table_xinfo(${table})`).all().filter(({hidden})=>hidden===0).map(({name})=>name);const insert=db.prepare(`INSERT INTO ${table} (${columns.join(',')}) VALUES (${columns.map(()=>'?').join(',')})`);for(const row of before[table])insert.run(...columns.map(column=>row[column]));}db.exec('COMMIT');});assert.deepEqual(observedLogical(f.root),before);}
  // Same fingerprint in the other collection remains independently addressable.
  const score=request(f,'score');database(f.root,db=>{db.exec('PRAGMA foreign_keys=OFF');const old=recordKey(score),next=recordKey({...score,fingerprint:q.fingerprint});db.prepare('UPDATE records SET fingerprint=?,key=? WHERE key=?').run(q.fingerprint,next,old);db.prepare('UPDATE properties SET owner_key=? WHERE owner_kind=? AND owner_key=?').run(next,'record',old);db.prepare("UPDATE properties SET value=? WHERE owner_kind='record' AND owner_key=? AND pointer='/fingerprint'").run(JSON.stringify(q.fingerprint),next);const p=`replay-score-source-${q.replayId}-${q.fingerprint}.response`;db.prepare('UPDATE outputs SET fingerprint=?,path=? WHERE fingerprint=?').run(q.fingerprint,p,score.fingerprint);db.prepare('UPDATE records SET output_path=? WHERE key=?').run(p,next);db.prepare("UPDATE properties SET value=? WHERE owner_kind='record' AND owner_key=? AND pointer='/outputPath'").run(JSON.stringify(p),next);});assert.equal((await update({...score,fingerprint:q.fingerprint})).changed,true);assert.equal((await update(q)).changed,false);
 });

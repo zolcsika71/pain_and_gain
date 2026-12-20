@@ -441,3 +441,111 @@ test('existing analyzer CLI routes explicit generated request and copied checkpo
     assert.equal(result.status,0,result.stderr);assert(result.stdout.length<2048);
     assert.equal(JSON.parse(result.stdout).humanReview,'not-performed');assert.equal(w.report().status,'extracted');
 });
+
+
+// Generated-only lossless serialization regressions; raw/receipt/report formats stay unchanged.
+test('compact artifacts omitted or false keep exact existing pretty artifact bytes',async t=>{
+    const values=[];
+    for(const flag of [undefined,false]){
+        const w=setup(t);w.addLog([1],{end:100});w.addLog([2,3],{end:200});
+        if(flag!==undefined)w.request.limits.compactArtifacts=flag;
+        assert.equal((await w.run()).status,'extracted');
+        const artifacts=['partial-1.json','partial-2.json','observations.json'];
+        const parsed=[];
+        for(const name of artifacts){const bytes=fs.readFileSync(path.join(w.output,name));
+            const value=JSON.parse(bytes);assert.equal(bytes.toString(),json(value));parsed.push(value);}
+        values.push(parsed);
+    }
+    assert.deepEqual(values[0],values[1]);
+});
+
+test('compact artifacts preserve all parsed fields and escaped original snapshot strings',async t=>{
+    const escaped='quote" slash\\ newline\n tab\t snowman\u2603 literal\\n';
+    const expected=[],results=[];
+    for(const compact of [false,true]){
+        const w=setup(t);w.request.limits.compactArtifacts=compact;
+        for(const [end,ticks] of [[100,[1]],[200,[2,3]]]){
+            const body={};
+            for(const tick of ticks){const row=log({tick,map:false}),lines=row[tick].split('\n');
+                const state=JSON.parse(lines[0]);state.selectedFlagId=escaped;
+                lines[0]=JSON.stringify(state);body[tick]=lines.join('\n');
+                if(!compact)expected.push(lines[0]);}
+            w.add(cacheFrame(body,{time:end}),key(replayId,end));
+        }
+        assert.equal((await w.run()).status,'extracted');
+        const parsed=[];
+        for(const name of ['partial-1.json','partial-2.json','observations.json']){
+            const bytes=fs.readFileSync(path.join(w.output,name)),value=JSON.parse(bytes);
+            assert.equal(bytes.toString(),compact?JSON.stringify(value)+'\n':json(value));parsed.push(value);}
+        const raw=w.observations().ticks.map(row=>row.snapshots[0].raw);
+        assert.deepEqual(raw,expected);
+        assert(raw.every(line=>JSON.parse(line).selectedFlagId===escaped));
+        for(const name of ['request.json','report.json',...w.report().responses.map(r=>sha256(r.key)+'.json')]){
+            const bytes=fs.readFileSync(path.join(w.output,name));assert.equal(bytes.toString(),json(JSON.parse(bytes)));}
+        for(const response of w.report().responses)
+            assert(fs.readFileSync(path.join(w.output,response.raw)).equals(w.responses.get(response.key)));
+        results.push(parsed);
+    }
+    assert.deepEqual(results[0],results[1]);
+});
+
+for(const [index,value] of [null,0,1,'true','false',[],{},NaN,Infinity].entries())
+test('invalid compactArtifacts rejects before source reads: case '+index,async t=>{
+    const w=setup(t);w.addLog();w.request.limits.compactArtifacts=value;
+    assert.throws(()=>reviewReader.estimateReviewStorage(w.request),/invalid-compact-artifacts/);
+    const r=await w.run();assert.equal(r.status,'blocked');assert.equal(r.reason,'invalid-compact-artifacts');
+    assert.equal(w.reads.length,0);assert.equal(r.responses.length,0);
+    assert(!fs.existsSync(path.join(w.output,'partial-1.json')));
+});
+
+test('compact artifact resume reuses exact retained bytes with no source read',async t=>{
+    const w=setup(t);w.addLog([1],{end:100});w.addLog([2,3],{end:200});
+    w.request.limits.compactArtifacts=true;
+    assert.equal((await w.run()).status,'extracted');
+    const artifacts=['partial-1.json','partial-2.json','observations.json'];
+    const before=artifacts.map(name=>fs.readFileSync(path.join(w.output,name)));
+    before.forEach(bytes=>assert.equal(bytes.toString(),JSON.stringify(JSON.parse(bytes))+'\n'));
+    w.reads.length=0;
+    const r=await w.run({withSource:()=>{throw Error('unexpected compact source read');}});
+    assert.equal(r.status,'extracted');assert.equal(r.reads.logs,0);assert.equal(r.reads.reused,2);
+    assert.equal(w.reads.length,0);
+    artifacts.forEach((name,i)=>assert(fs.readFileSync(path.join(w.output,name)).equals(before[i])));
+});
+
+for(const initial of [false,true])
+test('changing compactArtifacts '+initial+' to '+!initial+' refuses resume without replacing artifacts',async t=>{
+    const w=setup(t);w.addLog();w.request.limits.compactArtifacts=initial;await w.run();
+    const names=['report.json','partial-1.json','observations.json'];
+    const before=names.map(name=>fs.readFileSync(path.join(w.output,name)));
+    w.request.limits.compactArtifacts=!initial;w.reads.length=0;
+    await assert.rejects(w.run(),/resume-binding-mismatch/);assert.equal(w.reads.length,0);
+    names.forEach((name,i)=>assert(fs.readFileSync(path.join(w.output,name)).equals(before[i])));
+});
+
+test('compact artifact cap retains exact earlier partial and both raw responses on overflow',async t=>{
+    const reference=setup(t);reference.addLog([1],{end:100});reference.addLog([2,3],{end:200});
+    reference.request.limits.compactArtifacts=true;await reference.run();
+    const first=JSON.parse(fs.readFileSync(path.join(reference.output,'partial-1.json')));
+    const firstBytes=Buffer.from(JSON.stringify(first)+'\n');
+    const w=setup(t);w.addLog([1],{end:100});w.addLog([2,3],{end:200});
+    w.request.limits.compactArtifacts=true;w.request.limits.artifactBytes=firstBytes.length;
+    await assert.rejects(w.run(),/extraction-limit/);
+    assert.equal(w.report().status,'blocked');assert.equal(w.report().reason,'extraction-limit');
+    assert.equal(w.report().responses.length,2);assert.equal(w.report().partialArtifacts.length,1);
+    assert(fs.readFileSync(path.join(w.output,'partial-1.json')).equals(firstBytes));
+    assert(!fs.existsSync(path.join(w.output,'partial-2.json')));
+    assert(!fs.existsSync(path.join(w.output,'observations.json')));
+    for(const response of w.report().responses)
+        assert(fs.readFileSync(path.join(w.output,response.raw)).equals(w.responses.get(response.key)));
+});
+
+for(const name of ['partial-1.json','observations.json'])
+test('compact '+name+' whitespace tampering is a stale hash, not equivalent resumable evidence',async t=>{
+    const w=setup(t);w.addLog();w.request.limits.compactArtifacts=true;await w.run();
+    fs.appendFileSync(path.join(w.output,name),' ');
+    const report=fs.readFileSync(path.join(w.output,'report.json'));
+    const changed=fs.readFileSync(path.join(w.output,name));w.reads.length=0;
+    await assert.rejects(w.run(),/stale-extraction/);assert.equal(w.reads.length,0);
+    assert(fs.readFileSync(path.join(w.output,'report.json')).equals(report));
+    assert(fs.readFileSync(path.join(w.output,name)).equals(changed));
+});

@@ -1,7 +1,43 @@
 import * as evidence from './qualification-evidence.js';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
-import {spawn,execFileSync} from 'node:child_process';
+import {execFileSync} from 'node:child_process';
+
+export async function runResourceGate(t, {milestone, worker, schema, R, F}) {
+ const tmp = fs.realpathSync(os.tmpdir());
+ const roots = [10, 1000].map(() => evidence.evidenceTemp(path.join(tmp, 'pain-gain-store-v3-fixture-')));
+ const receipts = evidence.evidenceTemp(path.join(tmp, `pain-gain-${milestone}-gate-`));
+ const originalRoots = roots.map(root => {
+  const {dev, ino, uid} = fs.lstatSync(root);
+  return {root, dev, ino, uid};
+ });
+ const gate = milestone === 'm2f' ? {} : {schema, R, F};
+ t.diagnostic(JSON.stringify({...gate, roots, receipts}));
+
+ const parameters = [schema, R, F].filter(value => value !== undefined).map(String);
+ const runs = [];
+ for (const [name, deadline] of [['generate', 60000], ['operations', 30000], ['preservation', 60000]]) {
+  const run = await phase(['--max-old-space-size=192', worker, name, ...parameters, receipts, ...roots],
+   deadline, receipts, name === 'generate' ? 'generation' : name);
+  runs.push(run);
+  if (milestone !== 'm2f') t.diagnostic(JSON.stringify(run));
+ }
+ if (milestone === 'm2f') t.diagnostic(JSON.stringify(runs));
+
+ // Reaching here requires the preservation assertions and successful child
+ // close events. Qualification and explicit reproductions retain original inodes.
+ if (t.signal.aborted || evidence.evidenceEnabled() || Object.hasOwn(process.env, 'PAIN_GAIN_RETAIN_RESOURCE_FIXTURES')) return;
+ for (const {root, dev, ino, uid} of originalRoots) {
+  const stat = fs.lstatSync(root);
+  if (!stat.isDirectory() || fs.realpathSync(root) !== root || stat.dev !== dev || stat.ino !== ino ||
+      uid !== process.getuid() || stat.uid !== uid) throw Error('Resource fixture identity changed: ' + root);
+ }
+ evidence.writeJSON(path.join(receipts, 'disposal-intent.json'), {roots: originalRoots, preservation: 'preservation.json'});
+ for (const root of roots) evidence.disposeFixture(root, {recursive: true});
+ evidence.writeJSON(path.join(receipts, 'disposal-complete.json'), {roots});
+}
+
 // Retain every phase's complete bounded output, including failed/interrupted
 // runs. Completion includes exit AND closure of inherited stdout/stderr pipes.
 export function phase(args,deadline,receipts,name){return new Promise((resolve,reject)=>{

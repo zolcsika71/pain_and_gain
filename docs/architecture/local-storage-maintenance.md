@@ -67,6 +67,23 @@ and verified restoration; never silently rewrite historical receipt paths.
 Missing originals require recovery from a known backup or mapped archive, not a
 new qualification run pretending to reproduce the historical failure evidence.
 
+## Ordinary replay resource gates
+
+M2f, M2g and M2h ordinary runs dispose of the two test-owned corpus
+directories after generation, operations and preservation all succeed and all
+phase workers have exited and closed their output. The receipt directory keeps
+the original root identities, phase outputs, inventories and the disposal
+intent and completion receipts. A failed or interrupted case keeps its corpus.
+Active qualification always retains the originals. Set
+`PAIN_GAIN_RETAIN_RESOURCE_FIXTURES=1` before a run that needs the original
+corpus identities for independent reproduction.
+
+Verify the disposal boundary without constructing a scale corpus:
+
+```sh
+node --test tests/replay-resource-gate-teardown.test.js
+```
+
 ## Consolidation closeout — 2026-10-15
 
 Publication consolidation was pushed through `1e79f5e`. The subsequent,
@@ -95,8 +112,8 @@ the filler stores remains unresolved, as explicitly accepted for retirement.
 The immutable receipts retain per-file verification, reconstruction instructions,
 scoped preservation checks and limitations:
 
-- [Two-runtime retirement and read-only preservation supplement](/Users/zoltanka/.local/share/pain-and-gain-runtime-retirement-20261015-jL5dhb/retirement-receipt.json).
-- [48-file filler retirement](/Users/zoltanka/.local/share/pain-and-gain-filler-retirement-20261015-s9i8CV/retirement-receipt.json).
+- Two-runtime retirement and read-only preservation supplement (local record).
+- 48-file filler retirement (local record).
 
 The first runtime post-check stopped on the emptied directories' link-count
 changes; the retained read-only supplement confirmed those expected changes.
@@ -110,7 +127,7 @@ returned `ENOENT` for `pain-gain-production-release-fixture-S2X5Ce`; the cause o
 that directory's absence is **unknown**. Neither its absence nor any unverified
 other disappearance counts as reclamation. The remaining files were untouched;
 binary verification did not begin. Preserve the
-[stopped-at-prerequisite receipt](/Users/zoltanka/.local/share/pain-and-gain-runtime-retirement-four-20261015-zUeLnB/prepare-failure.json).
+stopped-at-prerequisite receipt (local record).
 There is no automatic retry, restoration, repinning or further cleanup scope.
 
 `/docs/examples/` remains ignored and untracked after the earlier removal of 241
@@ -145,7 +162,7 @@ attributable APFS free-space gain. Parent folders remain because their other
 contents are unique. No payload scan, production-store cleanup, history rewrite,
 qualification rerun or automatic disposal of older backups occurred.
 
-[Allowlist, verification and exact restoration instructions](/Users/zoltanka/.local/share/pain-and-gain-evidence/project-maintenance-20261029/RESTORE.md).
-The earlier broad-hashing exception remains historical, not repeated. The latest
-gameplay follow-up remains the tick 80 detour/stall investigation in
-[project status](../project-status.md#next-gameplay-task--retain-this-priority).
+Allowlist, verification and exact restoration instructions (local record).
+The earlier broad-hashing exception remains historical, not repeated. At that checkpoint, the gameplay follow-up was the tick 80 detour/stall
+investigation. See [project status](../project-status.md) for the current task;
+this historical maintenance record selects no new gameplay work.

@@ -11,10 +11,11 @@ import {planFlagContest} from '../../src/strategy/flag-raid-contest.js';
 
 const raidURL=new URL('../../src/strategy/flag-raid.js',import.meta.url).href;
 const contestURL=new URL('../../src/strategy/flag-raid-contest.js',import.meta.url).href;
-const source=fs.readFileSync(new URL(contestURL),'utf8');
+const source=fs.readFileSync(new URL(contestURL),'utf8')
+    .replace("from './supported-contest.js'", `from ${JSON.stringify(new URL('../../src/strategy/supported-contest.js', import.meta.url).href)}`);
 const ranking="a.spread - b.spread || a.distance - b.distance || b.swing - a.swing";
 const admission='flags.filter(f => f.scorePerTick >= 4 &&';
-const budget='if (!contact && g.some(c => range(c, f) > flagContestLimits.lifetime + 3)) continue;';
+const budget="if (!contact && g.some(c => range(c, f) > flagContestLimits.lifetime + 3)) { reject('clock'); continue; }";
 for(const seam of [ranking,admission,budget])assert.equal(source.split(seam).length,2);
 function candidate(score,expand=false){
     let code=source.replace(ranking,`(tick === 1 && a.mode === 'travel' && b.mode === 'travel' ?

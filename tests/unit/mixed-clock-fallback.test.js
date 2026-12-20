@@ -103,11 +103,11 @@ test('remote ownership keeps mixed travel and the original clock until observed 
         } else assert.equal(p.diagnostic.reason,'stalled');
     }
 });
-test('unmarked ranged ownership behavior stays outside the mixed handoff correction',()=>{
+test('quiet unmarked detour travel also waits for observed local arrival',()=>{
     const w=world({third:2}),first=plan(w,{enabled:false});
     assert.equal(first.state.localMixed,undefined);w.goal.my=true;w.o.tick++;
     const next=plan(w,{enabled:false,previous:first.state,previousFrame:frame(w)});
-    assert.equal(next.diagnostic.phase,'guard');assert.equal(next.diagnostic.budget,'travel');
+    assert.equal(next.diagnostic.phase,'travel');assert.equal(next.diagnostic.budget,'travel');
     assert.equal(next.state.defenseStarted,null);
 });
 test('blocked terrain releases the new quartet under the same stall bound',()=>{

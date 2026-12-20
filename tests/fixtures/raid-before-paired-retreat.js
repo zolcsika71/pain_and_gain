@@ -2,17 +2,24 @@
 // seams keep the numeric-representation baseline comparable. Never a loop policy.
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {execFileSync} from 'node:child_process';
+import {createHash} from 'node:crypto';
 const url=new URL('../../src/strategy/flag-raid.js',import.meta.url);
 const source=readFileSync(url,'utf8');
 const seam='pairEscape=selectPairEscape({friends,choices:escapeChoices,moves,reserved,contest,previousContest:previous?.contest});';
 assert.equal(source.split(seam).length,2,'exact pre-pair comparison seam');
-const travel='meleeTravel=prepareMeleeTravel(friends,evading,contest,moves,all,travellers);';
+const travel='meleeTravel=prepareMeleeTravel(friends,evading,owned,moves,all,travellers,rangedSupport);';
 assert.equal(source.split(travel).length,2,'exact pre-travel comparison seam');
 export const beforePairSource=source.replace(seam,'pairEscape=null;').replace(travel,'meleeTravel=null;');
 async function loadPolicy(text){
     for(const name of ['early-flag-priority','flag-raid-contest','paired-retreat','melee-travel-passage']){
         const from=`from './${name}.js'`;assert.equal(text.split(from).length,2);
         text=text.replace(from,`from '${new URL(`${name}.js`,url).href}'`);
+    }
+    for(const name of ['opening-melee-cohort','concentrated-assault','group-travel-detour']){
+        const from=`from './${name}.js'`;const occurrences=text.split(from).length-1;
+        assert(occurrences===0||occurrences===1,'known current-only import seam');
+        if(occurrences)text=text.replace(from,`from '${new URL(`${name}.js`,url).href}'`);
     }
     return (await import('data:text/javascript;base64,'+Buffer.from(text).toString('base64'))).planFlagRaid;
 }
@@ -74,7 +81,14 @@ export const withoutByteTerrainSource=removeByteTerrain(source);
 export const withoutByteRaidTerrain=await loadPolicy(withoutByteTerrainSource);
 // Numeric/string equivalence must also retain the frozen target-claim policy.
 // Undo these later changes exactly; never edit or repin the frozen source.
-let numericSource=removeByteTerrain(removePreparedMobility(removeMarginCache(beforePairSource)));
+const frozenSource=execFileSync('git',['show','ecf4b1bbfef878ec68691cd706c2e8d03ebaffec:src/strategy/flag-raid.js'],
+    {cwd:new URL('../../',import.meta.url),encoding:'utf8'});
+assert.equal(createHash('sha256').update(frozenSource).digest('hex'),'299f300a4fd949ed93720a7efa070800f8d179b8e36db25a894e936d28bf45e4');
+const frozenTravel='meleeTravel=prepareMeleeTravel(friends,evading,contest,moves,all,travellers);';
+assert.equal(frozenSource.split(seam).length,2,'frozen pair seam');
+assert.equal(frozenSource.split(frozenTravel).length,2,'frozen travel seam');
+const frozenBeforePair=frozenSource.replace(seam,'pairEscape=null;').replace(frozenTravel,'meleeTravel=null;');
+let numericSource=removeByteTerrain(removePreparedMobility(removeMarginCache(frozenBeforePair)));
 for(const [current,previous]of [
     ["target=old&&flags.find(f=>f.id===old.targetId&&available(f));\n                // Prefer geometric progress over a boundary hold. This does\n                // not certify a route; retain that hold if no alternative fits.\n                const hasProgressRoom=f=>range(c,f)>Math.max(0,8-margin(f));\n                if(!target||!hasProgressRoom(target)){\n                    const choices=flags.filter(available).sort(rank);\n                    target=choices.find(hasProgressRoom)??target??choices[0];\n                }",
         'target=old&&flags.find(f=>f.id===old.targetId&&available(f));\n                if(!target)target=flags.filter(available).sort(rank)[0];'],

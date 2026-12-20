@@ -2,12 +2,18 @@
 // selector pure; these are ranking capacities, not predicted engine healing.
 const healPower = 12;
 const rangedHealPower = 4;
+const healingParts = creep => creep.body.filter(part => part.type === 'heal' && part.hits > 0).length;
+
+export function nominalHealingAmount(creep, { method, target }) {
+    const power = method === 'heal' ? healPower : rangedHealPower;
+    return Math.min(target.hitsMax - target.hits, healingParts(creep) * power);
+}
 
 export function selectHealingDecision(creep, damagedFriends) {
     if (creep.my !== true || !(creep.hits > 0)) {
         return { action: null, outcome: 'no-action', reason: 'ineligible-healer' };
     }
-    const healParts = creep.body.filter(part => part.type === 'heal' && part.hits > 0).length;
+    const healParts = healingParts(creep);
     if (healParts === 0) {
         return { action: null, outcome: 'no-action', reason: 'no-functioning-heal' };
     }

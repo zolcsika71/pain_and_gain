@@ -97,63 +97,146 @@ export function applyRangedFocus(baseline, creep, enemies, focus) {
         actions: baseline.actions.map(a => a === shot ? { ...a, target: focus.target } : a) };
 }
 
+// Explicit caller-owned melee cohort; never imports a ranged participant or
+// grants movement/contact admission. Current range and ordinary compatibility
+// must still permit the original melee action.
+export function applyMeleeFocus(baseline, creep, enemies, focus) {
+    const attack = baseline.actions.find(a => a.method === 'attack');
+    if (!attack || !focus?.participants?.includes(creep) || !enemies.includes(focus.target) ||
+        focus.target.my || focus.target.exists === false || !(focus.target.hits > 0) ||
+        !count(creep, 'attack') || creep.body.some(p => ['heal','ranged_attack'].includes(p.type)) ||
+        range(creep, focus.target) > 1) return baseline;
+    return {...baseline, reason:'melee-focus',
+        actions:baseline.actions.map(a => a === attack ? {...a,target:focus.target} : a)};
+}
+
 export function selectSpilloverDecision(creep, enemies, healing, context) {
     const baseline = selectCombatDecision(creep, enemies, healing);
     const ranged = baseline.actions.find(a => a.method === 'rangedAttack');
     if (!ranged || !context) return baseline;
     const fallback = { ...baseline, reason: 'ranged-spillover-fallback' };
-    const { tick, sequence, earlierIntents, friends, enemyRosterComplete, damageModifiers } = context;
-    // Explicit finite experiment domain. Unsupported/missing modifiers, rosters
-    // or body/health data disable the experiment, never imply neutral damage.
-    if (!Number.isSafeInteger(tick) || tick < 0 || !Number.isSafeInteger(sequence) || sequence < 0 ||
+    const { tick, sequence, earlierIntents, friends, enemyRosterComplete, damageModifiers,
+        rangedRedirected, order, actorIndex, rangedFocus } = context;
+    // Do not turn incomplete data or an unsupported flag state into damage credit.
+    if (!Number.isSafeInteger(tick) || tick < 0 ||
+        !Number.isSafeInteger(sequence) || sequence < 0 ||
         enemyRosterComplete !== true || !Array.isArray(friends) || friends.length > 14 || enemies.length > 14 ||
-        !Array.isArray(earlierIntents) || earlierIntents.length > 64 ||
+        !Array.isArray(earlierIntents) || earlierIntents.length === 0 || earlierIntents.length > 64 ||
         !['friendlyAttack', 'friendlyRanged', 'enemyDamageTaken', 'enemyHeal'].every(k => damageModifiers?.[k] === 1) ||
         ![...friends, ...enemies].every(knownUnit) || !friends.includes(creep) || !creep.my || creep.hits <= 0) return fallback;
     const byId = new Map([...friends, ...enemies].map(c => [c.id, c]));
     if (byId.size !== friends.length + enemies.length) return fallback;
-    const injured = friends.filter(c => c.my && c.hits > 0 && c.hits < c.hitsMax);
-    const coverage = new Map(), seen = new Map(), usedMeleeActors = new Set();
-    let lastSequence = -1;
-    for (const event of earlierIntents) {
-        if (!Number.isSafeInteger(event.tick)) return fallback;
-        if (event.tick > tick) return fallback;
-        if (event.tick < tick) continue; // Fresh tick-local accounting, no retained budget.
-        if (typeof event.actionId !== 'string' || !event.actionId ||
-            !Number.isSafeInteger(event.sequence) || event.sequence >= sequence) return fallback;
-        const signature = JSON.stringify([event.sequence, event.actorId, event.method, event.targetId, event.returnCode]);
-        if (seen.has(event.actionId)) {
-            if (seen.get(event.actionId) !== signature) return fallback;
-            continue; // Exact repeated observation, count once.
+    const accepted = acceptedAttacks(earlierIntents, byId, friends, enemies, creep, tick, sequence);
+    if (!accepted) return fallback;
+
+    const primary = ranged.target;
+    const earlier = accepted.byTarget.get(primary) ?? [];
+    const covered = earlier.reduce((n, hit) => n + hit.damage, 0);
+    if (covered < primary.hits) return fallback;
+    const meleeCovered = earlier.reduce((n, hit) => n + (hit.reach === 1 ? hit.damage : 0), 0);
+    const rangedBacked = meleeCovered < primary.hits;
+    const damage = count(creep, 'ranged_attack') * 10;
+    // Only redirects that need accepted ranged damage spend the tick's
+    // extra slot. Melee-covered redirects still compete for useful target HP.
+    if (rangedBacked && (rangedRedirected || rangedFocus || healing || hasFunctioningPart(creep, 'attack') ||
+        !retainsCoverageAfterStep(primary, earlier, creep))) return fallback;
+
+    const healers = enemies.filter(e => !e.my && e.hits > 0 && count(e, 'heal') > 0);
+    const healReach = rangedBacked ? 5 : 3;
+    const canHeal = target => healers.some(e => range(e, target) <= healReach);
+    if (canHeal(primary)) return fallback;
+
+    // Future actors supply no proof of a kill. Reserve their maximum legal
+    // contribution only to avoid moving this shot onto an already full target.
+    if (order && (!Array.isArray(order) || order.length !== friends.length || order[actorIndex] !== creep ||
+        new Set(order).size !== friends.length)) return fallback;
+    const pending = order ? order.slice(actorIndex + 1) : friends.filter(c => c !== creep && !accepted.actors.has(c.id));
+    if (!Array.isArray(pending) || pending.length > 13 ||
+        !pending.every(c => c !== creep && byId.get(c.id) === c && c.my)) return fallback;
+    const weapons = pending.filter(c => c.hits > 0).map(c => ({
+        actor: c, melee: count(c, 'attack') * 30, ranged: count(c, 'ranged_attack') * 10,
+    }));
+    const useful = target => {
+        let reserved = (accepted.byTarget.get(target) ?? []).reduce((n, hit) => n + hit.damage, 0);
+        if (baseline.actions.some(a => a.method === 'attack' && a.target === target)) reserved += count(creep, 'attack') * 30;
+        for (const w of weapons) {
+            const distance = range(w.actor, target);
+            if (distance <= 3) reserved += w.ranged;
+            if (distance <= 1) reserved += w.melee;
         }
-        seen.set(event.actionId, signature);
-        if (event.sequence <= lastSequence) return fallback;
-        lastSequence = event.sequence;
-        if (event.method !== 'attack' || event.returnCode !== 0) continue;
-        const actor = byId.get(event.actorId), target = byId.get(event.targetId);
-        if (!actor || !target) return fallback;
-        // Even an incompatible replacement cannot leave the first accepted call
-        // in our budget. Multiple distinct accepted attacks make it ambiguous.
-        if (usedMeleeActors.has(actor.id)) return fallback;
-        usedMeleeActors.add(actor.id);
-        if (!actor.my || actor.hits <= 0 || target.my || target.hits <= 0 || !count(actor, 'attack') ||
-            range(actor, target) > 1 || selectHealingDecision(actor, injured).action) continue;
-        // A current actor's melee is scheduled AFTER its ranged decision in the
-        // real executor. Never invent an earlier same-actor melee-first pass.
-        if (actor === creep) return fallback;
-        const selected = selectCombatDecision(actor, enemies, null).actions.find(a => a.method === 'attack');
-        if (selected?.target !== target) continue;
-        coverage.set(target.id, (coverage.get(target.id) ?? 0) + count(actor, 'attack') * 30);
-    }
-    const noReachableHeal = target => !enemies.some(e => !e.my && e.hits > 0 &&
-        count(e, 'heal') > 0 && range(e, target) <= 3);
-    const covered = target => (coverage.get(target.id) ?? 0) >= target.hits;
-    if (!covered(ranged.target) || !noReachableHeal(ranged.target)) return fallback;
-    const distance = range(creep, ranged.target);
-    const alternative = nearestTarget(creep, enemies.filter(e => !e.my && e.hits > 0 && e !== ranged.target &&
-        range(creep, e) === distance && !covered(e) && noReachableHeal(e)), 3);
+        return target.hits - reserved >= damage;
+    };
+    const distance = range(creep, primary);
+    const alternative = nearestTarget(creep, enemies.filter(e => !e.my && e.hits > 0 && e !== primary &&
+        range(creep, e) <= 3 && (rangedBacked || range(creep, e) === distance) &&
+        !accepted.uncertainTargets.has(e.id) && !canHeal(e) && useful(e)), 3);
     if (!alternative) return fallback;
-    return { ...baseline, reason: 'ranged-spillover', actions: baseline.actions.map(a => a === ranged ? { ...a, target: alternative } : a) };
+    return { ...baseline, reason: 'ranged-spillover', spillover: rangedBacked ? 'ranged' : 'melee',
+        actions: baseline.actions.map(a => a === ranged ? { ...a, target: alternative } : a) };
+}
+
+function acceptedAttacks(intents, byId, friends, enemies, creep, tick, sequence) {
+    const byTarget = new Map(), actors = new Set(), seen = new Map();
+    const melee = new Set(), shots = new Set(), uncertainTargets = new Set();
+    let lastSequence = -1;
+    let injured;
+    for (const event of intents) {
+        if (!event || !Number.isSafeInteger(event.tick) || event.tick > tick) return null;
+        if (event.tick < tick) continue;
+        if (typeof event.actionId !== 'string' || !event.actionId ||
+            !Number.isSafeInteger(event.sequence) || event.sequence < 0 || event.sequence >= sequence) return null;
+        const old = seen.get(event.actionId);
+        if (old) {
+            if (old.sequence !== event.sequence || old.actorId !== event.actorId || old.method !== event.method ||
+                old.targetId !== event.targetId || old.returnCode !== event.returnCode) return null;
+            continue;
+        }
+        if (event.sequence <= lastSequence) return null;
+        seen.set(event.actionId, event);
+        lastSequence = event.sequence;
+        actors.add(event.actorId);
+        const isMelee = event.method === 'attack';
+        const isMass = event.method === 'rangedMassAttack';
+        if (!isMelee && !isMass && event.method !== 'rangedAttack') return null;
+        const slot = isMelee ? melee : shots;
+        if (slot.has(event.actorId)) return null;
+        slot.add(event.actorId);
+        if (event.returnCode !== 0) {
+            // An unknown return cannot fund coverage or establish spare HP.
+            if (!Number.isSafeInteger(event.returnCode)) {
+                if (isMass) return null;
+                uncertainTargets.add(event.targetId);
+            }
+            continue;
+        }
+        if (isMass) return null; // No direct credit and uncertain collateral capacity.
+        const actor = byId.get(event.actorId), target = byId.get(event.targetId);
+        if (!actor?.my || actor === creep || actor.hits <= 0 || !target || target.my || target.hits <= 0) return null;
+        const reach = isMelee ? 1 : 3;
+        const parts = count(actor, isMelee ? 'attack' : 'ranged_attack');
+        if (!parts || range(actor, target) > reach) return null;
+        if (isMelee) {
+            injured ??= friends.filter(c => c.hits > 0 && c.hits < c.hitsMax);
+            if (selectHealingDecision(actor, injured).action ||
+                selectCombatDecision(actor, enemies, null).actions.find(a => a.method === 'attack')?.target !== target) continue;
+        }
+        const hits = byTarget.get(target) ?? [];
+        hits.push({ actor, reach, damage: parts * (isMelee ? 30 : 10) });
+        byTarget.set(target, hits);
+    }
+    return { byTarget, actors, uncertainTargets };
+}
+
+function retainsCoverageAfterStep(target, earlier, shooter) {
+    // Hold shooters fixed and require coverage at every one-step endpoint
+    // inside the original shot's footprint. Future shots supply no proof.
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const cell = { x: target.x + dx, y: target.y + dy };
+        if (cell.x < 0 || cell.x >= 100 || cell.y < 0 || cell.y >= 100 || range(shooter, cell) > 3) continue;
+        const covered = earlier.reduce((n, hit) => n + (range(hit.actor, cell) <= hit.reach ? hit.damage : 0), 0);
+        if (covered < target.hits) return false;
+    }
+    return true;
 }
 
 const flagContract = {

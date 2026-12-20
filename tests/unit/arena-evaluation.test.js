@@ -6,6 +6,7 @@ import path from 'node:path';
 import {createHash} from 'node:crypto';
 import {evaluationDefaults,validatePlan,initialState,transition,sessionReport,evaluateCandidate,initialize,command} from '../../tools/arena-evaluation.js';
 import {generateBuildId} from '../../tools/build-id.js';
+import {openingCohortExercise} from '../../tools/arena-evaluation-adapter.js';
 
 const start=1000000,clock=start+1000;
 function plan(){
@@ -298,4 +299,94 @@ test('diagnostic durable lifecycle preserves ownership, budget and inactive rest
     const before=controlBytes(p,session);await assert.rejects(command(session,{type:'decide',variant:'baseline',decision:'retain',reason:'forbidden'},opts),/diagnostic-no-decision/);assert.deepEqual(controlBytes(p,session),before);
     await command(session,{type:'close'},opts);assert.equal(JSON.parse(fs.readFileSync(path.join(p.clientControl,'owner.json'))).session,null);
     assert.deepEqual(fs.readFileSync(path.join(p.variants.baseline.workspace,'src/config.js')),fs.readFileSync(path.join(p.variants.baseline.inactive,'src/config.js')));
+});
+
+for(const operation of ['prepare','restored','close'])
+test(`${operation} preserves nonuniform source modes and private control permissions`,async t=>{
+    const {p,session,guard}=fixture(t),opts={now:clock,guard};
+    await initialize(session,p,start,guard);
+    if(operation!=='prepare')await command(session,{type:'prepare',job:'a'},opts);
+    if(operation==='close')await command(session,{type:'restored',job:'a',source:p.originalSource,observation:'generated original-source observation'},opts);
+    const targets=operation==='close'?Object.values(p.variants):[p.variants.baseline];
+    const files=['src/config.js','src/debug/build-id.js'],inputModes=[0o644,0o640];
+    // Set each case's input immediately before its own target operation. Earlier
+    // lifecycle operations must not hide an independent restore/close failure.
+    for(const v of targets)for(const [i,file]of files.entries())fs.chmodSync(path.join(v.workspace,file),inputModes[i]);
+    const untouched=[
+        ...Object.keys(p.originalPins).map(file=>path.join(p.originalSource,file)),
+        ...Object.values(p.variants).flatMap(v=>[
+            path.join(v.workspace,'src/main.mjs'),
+            ...(!targets.includes(v)?files.map(file=>path.join(v.workspace,file)):[]),
+            ...[v.profiles,v.inactive].flatMap(root=>files.map(file=>path.join(root,file)))
+        ])
+    ];
+    const before=untouched.map(file=>({file,bytes:fs.readFileSync(file),mode:fs.statSync(file).mode&0o777}));
+    const event=operation==='restored'?{type:'restored',job:'a',source:p.originalSource,observation:'generated original-source observation'}:
+        operation==='prepare'?{type:'prepare',job:'a'}:{type:'close'};
+    const result=await command(session,event,opts);
+    assert.equal(result.attempts,0);
+    assert.equal(result.current,operation==='prepare'?'a':null);
+    assert.equal(result.sourceRestored,operation!=='prepare');
+    for(const file of [path.join(session,'state.json'),path.join(session,'report.json'),path.join(p.clientControl,'owner.json')])
+        assert.equal(fs.statSync(file).mode&0o777,0o600,'control artifacts stay private');
+    assert.deepEqual(untouched.map(file=>({file,bytes:fs.readFileSync(file),mode:fs.statSync(file).mode&0o777})),before,'untouched source bytes and modes');
+    for(const v of targets)for(const file of files)
+        assert.deepEqual(fs.readFileSync(path.join(v.workspace,file)),fs.readFileSync(path.join(operation==='prepare'?v.profiles:v.inactive,file)),'bound enabled/inactive bytes');
+    if(operation==='close')assert.equal(JSON.parse(fs.readFileSync(path.join(p.clientControl,'owner.json'))).session,null);
+    assert.deepEqual(targets.map(v=>files.map(file=>fs.statSync(path.join(v.workspace,file)).mode&0o777)),
+        targets.map(()=>inputModes),`${operation} must preserve each destination's distinct mode`);
+});
+
+const cohortBuild='a'.repeat(64),cohortReviewer='b'.repeat(64);
+const cohortBinding={required:true,expectedBuild:cohortBuild,reviewerSha256:cohortReviewer};
+const cohortMetric=(ids,selected=ids)=>({diagnosticTicks:selected.length,rows:selected.map(tick=>({tick})),
+    openingCohortTicks:ids.length,openingCohortTickIds:ids,openingCohortBuild:cohortBuild,
+    openingCohortReviewerSha256:cohortReviewer});
+test('audited opening cohort exercise deduplicates overlapping windows within the fixed opening',()=>{
+    assert.deepEqual(openingCohortExercise(cohortMetric([1,35]),cohortMetric([35,48]),cohortBinding),
+        {ticks:3,opening:2,tail:2,tickIds:[1,35,48]});
+});
+test('legacy metrics may omit optional cohort exercise, but a declared cohort gate cannot',()=>{
+    assert.equal(openingCohortExercise({},{}).ticks,0);
+    assert.throws(()=>openingCohortExercise({},cohortMetric([]),cohortBinding),/opening-cohort-exercise-audit-missing/);
+});
+for(const field of ['openingCohortTicks','openingCohortTickIds','openingCohortBuild','openingCohortReviewerSha256'])
+test(`partial cohort metrics fail closed when ${field} is missing`,()=>{
+    const metrics=cohortMetric([]);delete metrics[field];
+    assert.throws(()=>openingCohortExercise(metrics,cohortMetric([]),cohortBinding));
+    assert.throws(()=>openingCohortExercise(metrics,{}, {...cohortBinding,required:false}));
+});
+for(const value of [-1,0.5,true,null,'1',NaN])test(`malformed cohort exercise count rejects ${String(value)}`,()=>{
+    const metrics=cohortMetric([1]);metrics.openingCohortTicks=value;
+    assert.throws(()=>openingCohortExercise(metrics,cohortMetric([]),cohortBinding));
+});
+for(const ids of [[1,1],[0],[49],[150],[2000],[1.5],[true]])
+test(`invalid or post-opening cohort exercise IDs reject ${JSON.stringify(ids)}`,()=>{
+    assert.throws(()=>openingCohortExercise(cohortMetric(ids),cohortMetric([]),cohortBinding));
+});
+test('cohort exercise cannot borrow a tick outside its audited rows',()=>{
+    assert.throws(()=>openingCohortExercise(cohortMetric([35],[1]),cohortMetric([]),cohortBinding));
+});
+for(const [field,value]of [['openingCohortBuild','c'.repeat(64)],['openingCohortBuild',null],
+    ['openingCohortReviewerSha256','c'.repeat(64)],['openingCohortReviewerSha256','']])
+test(`cohort exercise requires its exact ${field} binding: ${String(value)}`,()=>{
+    const metrics=cohortMetric([1]);metrics[field]=value;
+    assert.throws(()=>openingCohortExercise(metrics,cohortMetric([]),cohortBinding),/opening-cohort-exercise-binding/);
+});
+for(const options of [{required:true},{...cohortBinding,expectedBuild:'bad'},
+    {...cohortBinding,reviewerSha256:'bad'}])test(`cohort exercise requires expected source/reviewer pins ${JSON.stringify(options)}`,()=>{
+    assert.throws(()=>openingCohortExercise(cohortMetric([1]),cohortMetric([]),options),/opening-cohort-exercise-binding/);
+});
+test('a marker or another mechanism cannot substitute for audited cohort metrics',()=>{
+    assert.throws(()=>openingCohortExercise({diagnosticTicks:1,rows:[{tick:1}],
+        openingCohort:{phase:'peel'},passagePlannedTicks:1,assaultObservedTicks:1},cohortMetric([]),cohortBinding));
+});
+test('the controller admits only candidate-specific positive audited cohort exercise',()=>{
+    const p=plan();p.gates.exerciseField='openingCohortTicks';validatePlan(p);
+    let s=initialState(p,start);
+    for(const[i,j]of p.jobs.entries())s=completed(s,p,j.id,String(i+1).repeat(24));
+    for(const j of s.jobs){j.review.openingCohortTicks=j.variant==='baseline'?48:0;j.review.passagePlannedTicks=100;}
+    assert.equal(evaluateCandidate(p,s,'candidate').reason,'candidate-unexercised');
+    s.jobs.find(j=>j.variant==='candidate').review.openingCohortTicks=1;
+    assert(evaluateCandidate(p,s,'candidate').eligible);
 });

@@ -12,10 +12,11 @@ import {setupObjectiveWorld as setup,checkRaidMovement as check} from '../fixtur
 
 const raidURL=new URL('../../src/strategy/flag-raid.js',import.meta.url).href;
 const contestURL=new URL('../../src/strategy/flag-raid-contest.js',import.meta.url).href;
-const source=fs.readFileSync(new URL(contestURL),'utf8');
+const source=fs.readFileSync(new URL(contestURL),'utf8')
+    .replace("from './supported-contest.js'", `from ${JSON.stringify(new URL('../../src/strategy/supported-contest.js', import.meta.url).href)}`);
 const needle='choices.sort((a, b) => Number(a.localDefense) - Number(b.localDefense) ||';
 assert.equal(source.split(needle).length,2,'comparison must match one known ranking seam');
-const budgetGuard='                    if (!contact && g.some(c => range(c, f) > flagContestLimits.lifetime + 3)) continue;';
+const budgetGuard='                    if (!contact && g.some(c => range(c, f) > flagContestLimits.lifetime + 3)) { reject(\'clock\'); continue; }';
 assert.equal(source.split(budgetGuard).length,2,'counterfactual must remove exactly the new admission guard');
 // This historical pre-budget counterfactual must omit the later sequential
 // assembly guard too. Its impossible outer journey is intentionally preserved.
@@ -25,7 +26,7 @@ const assemblyGuard=`                    if (!contact) {
                         // even ideal one-cell steps cannot overlap these phases.
                         const assembly = Math.max(0, ...guns.map(c => range(c, h) - 3));
                         const travel = Math.max(0, range(h, f) - 3);
-                        if (assembly + travel > flagContestLimits.lifetime) continue;
+                        if (assembly + travel > flagContestLimits.lifetime) { reject('clock'); continue; }
                     }`;
 assert.equal(source.split(assemblyGuard).length,2,'counterfactual must remove exactly the sequential admission guard');
 const trialSource=source.replace(budgetGuard,'').replace(assemblyGuard,'').replace(needle,`choices.sort((a, b) =>

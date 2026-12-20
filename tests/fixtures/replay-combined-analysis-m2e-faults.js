@@ -1,3 +1,4 @@
+import {assertM2eReport} from './replay-combined-analysis-m2e-expected.js';
 import * as evidence from './qualification-evidence.js';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -9,7 +10,7 @@ import * as core from '../../tools/replay-store.js';
 import * as catalog from '../../tools/replay-catalog.js';
 import * as analysis from '../../tools/replay-analysis.js';
 import {makeFixture,inventory,key} from './replay-combined-analysis-m2e-store.js';
-const schema=Number(process.argv[2]),golden=JSON.parse(fs.readFileSync(new URL('./replay-combined-analysis-m2e-oracle.json',import.meta.url)));
+const schema=Number(process.argv[2]);
 let mode='none',current,entered=0,escaped,writerInventory;
 const equal=(a,b)=>assert.equal(JSON.stringify(a),JSON.stringify(b));
 function retire(collection){
@@ -55,7 +56,7 @@ try{
         const before=inventory(current.root);await assert.rejects(analyzeFixtureCombinedReplay(current.options),e=>mode.includes('null')?e===null:e.message===(mode==='read-error'?'read-primary':mode==='analysis-error-close'?'analysis-primary':'owner-close'));
         assert.deepEqual(inventory(current.root),before);assert.throws(()=>escaped.combinedSelection(),{code:'CLOSED'});await current.s.withWriter(()=>{});
     }
-    mode='none';equal(await analyzeFixtureCombinedReplay(current.options),golden.scenarios.scale.reports.full);
+    mode='none';assertM2eReport(await analyzeFixtureCombinedReplay(current.options));
     mode='acquisition-intent';const beforeEntry=entered;await assert.rejects(analyzeFixtureCombinedReplay(current.options),{code:'UNAVAILABLE'});assert.equal(entered,beforeEntry);current.h.close();
     for(mode of ['acquisition-presence','acquisition-association']){
         current=await makeFixture(schema);roots.push(current.root);const previous=entered;

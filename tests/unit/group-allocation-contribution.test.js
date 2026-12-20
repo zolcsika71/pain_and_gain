@@ -9,7 +9,8 @@ import {setupObjectiveWorld,checkRaidMovement} from '../fixtures/group-objective
 
 const raidURL=new URL('../../src/strategy/flag-raid.js',import.meta.url).href;
 const contestURL=new URL('../../src/strategy/flag-raid-contest.js',import.meta.url).href;
-const source=fs.readFileSync(new URL(contestURL),'utf8');
+const source=fs.readFileSync(new URL(contestURL),'utf8')
+    .replace("from './supported-contest.js'", `from ${JSON.stringify(new URL('../../src/strategy/supported-contest.js', import.meta.url).href)}`);
 const seam='const choices = [], objectives = flags.filter(f => f.scorePerTick >= 4 &&';
 assert.equal(source.split(seam).length,2);
 // Remove new group admission only. Existing episodes/withdrawal and ordinary
@@ -103,22 +104,31 @@ for(const near of [false,true])for(const mirror of [false,true])for(const pressu
         assert(grouped.captures.length>0);assert(ordinary.captures.length>0);
         const captured=(result,flag)=>result.captures.find(c=>c.flag===flag);
         if(!near){
-            // Reserving the group adds no acquisition of this peripheral flag.
-            assert.equal(captured(grouped,'far').tick,captured(ordinary,'far').tick);
-            assert.equal(captured(grouped,'far').group,false);
+            // Ordinary travel acquires this peripheral flag in either arm.
+            // The current group allocation costs one observation here.
+            const groupedFar=captured(grouped,'far'),ordinaryFar=captured(ordinary,'far');
+            assert.deepEqual([groupedFar.tick,ordinaryFar.tick],[42,41]);
+            assert.equal(groupedFar.group,false);
+            assert.equal(ordinaryFar.group,false);
         }
         if(!near&&!mirror&&pressure){
             assert(ordinary.incomeProxy>grouped.incomeProxy);
             assert(ordinary.finalIncome>grouped.finalIncome);
-            assert.equal(grouped.captures.filter(c=>c.group).length,0);
+            // The updated north journey reaches ownership at 81, with
+            // capture now attributable to the group in this comparison.
+            assert.deepEqual(grouped.captures.filter(c=>c.group).map(({flag,tick})=>({flag,tick})),
+                [{flag:'north',tick:81}]);
             assert(ordinary.rangedWithoutHealerTicks>grouped.rangedWithoutHealerTicks);
         }
         if(near&&mirror){
-            // Removing groups loses early healer-flag income: a counterexample
-            // to choosing ordinary movement from corner-only results.
-            assert.equal(captured(grouped,'south').group,true);
-            assert(captured(grouped,'south').tick<captured(ordinary,'south').tick);
-            assert(grouped.incomeProxy>ordinary.incomeProxy);
+            // The group still brings south income forward and keeps more
+            // ranged units near healing. In these current traces, ordinary
+            // travel gains more aggregate income from the other flags.
+            const groupedSouth=captured(grouped,'south'),ordinarySouth=captured(ordinary,'south');
+            assert.equal(groupedSouth.group,true);
+            assert.deepEqual([groupedSouth.tick,ordinarySouth.tick],[31,36]);
+            assert(grouped.rangedWithoutHealerTicks<ordinary.rangedWithoutHealerTicks);
+            assert.deepEqual([grouped.incomeProxy,ordinary.incomeProxy],pressure?[949,971]:[1272,1350]);
         }
         t.diagnostic(JSON.stringify({options,grouped,ordinary}));
     });

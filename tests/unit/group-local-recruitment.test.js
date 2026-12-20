@@ -9,7 +9,8 @@ import {setupObjectiveWorld as setup,checkRaidMovement as check} from '../fixtur
 
 const raidURL=new URL('../../src/strategy/flag-raid.js',import.meta.url).href;
 const contestURL=new URL('../../src/strategy/flag-raid-contest.js',import.meta.url).href;
-const source=fs.readFileSync(new URL(contestURL),'utf8');
+const source=fs.readFileSync(new URL(contestURL),'utf8')
+    .replace("from './supported-contest.js'", `from ${JSON.stringify(new URL('../../src/strategy/supported-contest.js', import.meta.url).href)}`);
 const seam='                const g = [h, ...guns];';
 assert.equal(source.split(seam).length,2,'exact candidate admission seam');
 const trialSource=source.replace(seam,seam+'\n                if (!contact && range(h, f) > 24) continue;')
@@ -115,10 +116,18 @@ for(const mirror of [false,true])test(`failed scout routes leave their flags ava
     w.step(1);check(w);const d=w.game.flagRaid;
     assert.equal(w.raidPlan.state.contest,null);assert.equal(d.work.queries,2);
     assert.equal(d.routes.length,2);assert(d.routes.every(([,status])=>status===1));
-    const targets=new Set(d.targets.map(([,flag])=>flag));assert.equal(targets.size,2);
-    assert(d.armyTargets.some(([,flag])=>targets.has(flag)),
-        'failed scout routing must not divert the whole army away from reachable flags');
-    assert.equal(w.raidPlan.state.assignments.length,0);assert.equal(w.raidPlan.state.blocked.length,2);
+    // A failed attempt releases the claim before the other scout's query.
+    assert.equal(d.targets.length,2);
+    assert.equal(new Set(d.targets.map(([actor])=>actor)).size,2);
+    const target=d.targets[0][1];
+    assert.equal(d.targets[1][1],target);
+    assert(d.armyTargets.some(([,flag])=>flag===target),
+        'failed scout routing must not divert the whole army away from the reachable flag');
+    const {assignments,blocked}=w.raidPlan.state;
+    assert.equal(assignments.length,0);
+    assert.equal(blocked.length,2);
+    assert.equal(new Set(blocked.map(b=>b.actorId)).size,2);
+    assert(blocked.every(b=>b.targetId===w.flags[target].id&&b.until===4));
 });
 
 for(const mirror of [false,true])test(`accepted scout routes preserve distinct targets and army separation mirror=${mirror}`,async t=>{
