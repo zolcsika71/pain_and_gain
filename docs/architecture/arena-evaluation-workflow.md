@@ -1,5 +1,27 @@
 # Foreground autonomous Arena evaluation
 
+The matched generated pair first observed ownership of flag `n` at tick 15
+with the feature enabled and tick 55 with it disabled. Birth and observations matched
+through tick 11. Both owned all seven flags at tick 200. Each adapter completed
+nine stages and resumed with zero stage dispatches.
+
+Retain the private quiet-fixture result. The next local task is a matched
+post-capture contact case for the attack-reduction tradeoff. Arena CPU and
+competitive win rate remain unmeasured.
+Results (local record) · Independent review (local record) · Checkpoint (local record).
+Enabled adapter qualification (local record).
+Retained window audits (local record).
+Opening audit (local record).
+Original audit refusal (local record).
+Previous ordered qualification (local record).
+
+Previous checkpoint (2026-11-16): [private ranged-guidance primary](flag-raid-2026-10-28.md#supported-ranged-guidance--private-local-pass-2026-11-16)
+passes fixed bow1 progress with zero support failures. The one-expression change
+and build identity remain external; root layout/config/commands are unchanged.
+Ownership proxies tied and later cycling persisted. At that checkpoint, next was
+focused regression and the normal/health125 comparison now completed above.
+Earlier portable failures below retain their original decisions and boundaries.
+
 The WebStorm Codex session investigates and chooses gameplay changes, operates
 supported native client controls, and performs actual independent review. The
 finite controller `tools/arena-evaluation.js` persists its evaluation transitions.
@@ -7,6 +29,351 @@ finite controller `tools/arena-evaluation.js` persists its evaluation transition
 to the existing qualified, byte-pinned helpers. `arena-evaluation-audit.py`
 extends their quiet-support certificate audit for shared passage. No model API,
 recursive Codex process, daemon or replacement supervisor is introduced.
+
+## Owned portable hold — retained negative result, 2026-11-16
+
+One frozen all-actor owner-response primary completes64+64 genuine proposals plus
+observed65. An evaluator/review defect mistakes no-pair diagnostics for owners;
+its failed freeze/receipt stays immutable. Separately frozen audit-only repair
+corrects that distinction, passes six semantic guards and complete original
+owner/body/retirement/controller/work/clock/global0/0/0 support checks, with ZERO
+new source/fixture calls. Authorized inherited source bytes are only hashed.
+
+The unchanged useful-continuation metric genuinely fails: hold16/H1 and lex bow1,
+far reference36 never improves by65 despite49 same-goal source steps in eacharm.
+Final36/37 and fewer healer moves cannot replace the criterion. No root port,
+clean-primary/full-collector/native or competitive acceptance is credited. Next
+source/data-only attribution of field/labels/order/reservations/neighbor scores
+at captured25/26; no planner rerun, search/fixture/metric retune or new policy.
+Root69/config remain EC7/off; prior evidence/native boundaries remain unchanged.
+Local batches1.913s, local decision16.21min; native CPU/competitive benefit unknown.
+Results, review and next exact task (local record).
+
+## Portable hold — stopped useful-continuation primary, 2026-11-16
+
+One reviewed933-file freeze executes exactly64 genuine source proposals per arm
+and final65. Fixed-neutral fixture selection was made statically before freeze:
+the proposed owner response would add enemy flags with injury2. The hold safely
+exercises9, but chosen follower bow1 has no source movement after occupying west5.
+Both far ranges stay44; all support/state/work/clock checks pass. The primary
+exits1 at its final progress assertion after preserving complete raw and receipt.
+Batch1.159s, no timeout/import failure/retry/metric repair or root integration.
+
+Independent actual review accepts that negative result. Preserve the frozen
+failure and prior H/Q source/gameplay evidence. Next STATIC review a distinct
+all-actor ownership response and its enemyflag2/deficit-contest/owner-priority scope;
+no selective events, follower switch, longer horizon or old-study rerun. A new
+hypothesis needs new evidence and complete independent gates before execution.
+No native authorization or competitive acceptance follows.
+Scope, raw receipts, analysis and continuation (local record).
+
+## Certified-hold collector — three bounded local scopes, 2026-11-16
+
+One unchanged candidate now has supported normal/health full common/source proof.
+V1's first command failed before collector dispatch on an incorrect runtime-only
+provenance assumption. V2's exact272recipe/69source repair passed both real
+collector positives, then its unknown-build control stopped at an earlier emitted
+identity guard. V3 reused those source/helper/result-bound positives without rerun,
+directly rejected unknown namespace source and passed the four remaining faults.
+A hold-fault coverage correction was reviewed beforeV3; original parser/source/
+metric rules remain. Failed scopes and the unexecuted metadata preflight survive.
+
+Three scoped batches ran9 commands:7pass/2fail, receipt sum129.902s. FinalV3all5
+pass in67.339s receipt/67.532s runner. This is assembled qualification, not a clean
+V2seven-command pass. Both positive resumes execute0 subprocesses. The actual
+collector Python path was bound atV2; only V3 captures its binary hash. Local
+CPU1234, synthetic transport/opponent/terminal and supplied observations earn no
+native or competitive acceptance. Root/runtime/public registry remain unchanged.
+
+Next freeze one <=64 repository-only generated hold primary using genuine returned
+admission/retirement state; require differing hold plus useful safe continuation
+before any combined default-off root port. No executed portable witness exists.
+Stop if it fails/unexercised; no broad search, forged state or fixture retune.
+Scopes, reviews, receipts and concrete continuation (local record).
+
+## Certified mixed-healer hold — local pass, private retention, 2026-11-16
+
+The independently approved five-command freeze runs exact two-phase cycle primary
+first, then two newcandidate125 generations, strict support/ownership/objective
+primary and26 affected tests. All pass once; receipt4.387941667s, runner4.508s.
+Exactly reused contest8/ownership16 coverage is bound to original accepted tests,
+results, gates and seals. One unexecuted preflight freeze survives its metadata-only
+proof-binding correction; source, metrics and argv were unchanged. No retry/retune.
+
+Independent actual review retains the private default-off policy: normal proxies
+tie, health area283→362/rate-time1055→1292/flags5→6, support0/0/0. Whole-health
+trace diverges39; cycle56/57 separately proves escape, not the whole gain's cause.
+Next freeze unchanged new-source full common collector qualification before any
+combined root port. No rare-branch expansion or infrastructure rebuild is implied.
+RootEC7/off and native authority remain unchanged/exhausted. Local elapsed time
+is not native CPU or competitive-decision latency; exclusive phase time unknown
+and packet elapsed includes an interruption. No native action/proposal/activation.
+Results, review and continuation (local record).
+
+## Ownership response — completed local comparison, 2026-11-15
+
+One independently frozen six-command batch generates four matched 125-observation
+worlds, runs the complete support/ownership/source/progress primary, then 16 focused
+relay/semantic controls. All pass once. Execution parses the changed validation
+closure; redundant syntax/build commands are omitted without runtime changes.
+Exact unchanged 29-test coverage is reused. Receipt 5.636704334s; runner 5.769s.
+
+Independent actual-result review retains local support evidence privately: normal
+ownership proxies tie, health owner area/rate-time decline 28.54%/25.02%. No root
+port, full-source/native acceptance or match follows. Completed owner/HP/terrain
+attribution identifies a mixed-band wall cycle; next is a separately frozen small
+certified-hold policy, covering both phases and harmful holds within original caps.
+No fixture rebuild or rare-branch qualification first. Exclusive phase/competitive-
+decision timings remain unknown; measured local timings live outside the repository.
+Scope, receipts and continuation (local record).
+
+## Retirement support — private local decision, 2026-11-15
+
+One reviewed 10-command failfast batch runs two fresh API worlds of 125 observations,
+their combined strict support/provenance/progress primary, 18 existing + 11 new controls and
+syntax checks. All pass; receipt 4.371873292s, runner 4.498s. Two check-only static
+corrections preceded execution and a replacement independently reviewed freeze;
+the unexecuted old freeze is preserved. No failed-test retry or source retune.
+
+Both worlds have zero support failures, but distinct flag opportunities decline and
+health physical flag occupancy falls 289→164. Independent actual-result gate and
+coordinator retain local mechanism evidence privately, decline root integration
+and make no competitive claim. Root source/config/registries unchanged. Extra
+source qualification is deferred; next scope tests legal observed ownership after
+actual occupancy using the same source/helpers, retaining original fixed-neutral
+receipts. TIMING-RESULT records observed local timing; unmeasured exclusive phases/
+competitive-decision latency remain unknown, match preparation 0. No native grant follows.
+Scope, receipts, reviews and continuation (local record).
+
+## Current665 health release — private local qualification, 2026-11-15
+
+One frozen11command batch first generates a declared health-abort2 trace, proves
+unchanged inherited birth6 rejection, then qualifies the SAME raw trace under an
+explicit private release2 amendment.12correlated release calls/12arrivals3, required
+zero cohort bindings and resume0 are checked. Four focused source/progress/metric
+controls reject; changed-source syntax passes. Receipt58.311s, finalwall58.520s.
+This changes one local timing rule, not old frozen/ordinary/public/native rules.
+
+A second independently frozen read-only command (0.206s) compares actual normal
+and health125traces, with bounded16geometry outcomes per weapon/observation.
+Normal147current/152possible support losses; health253/257. First health possible4/
+observed5 versus normal52/55. Qualification does not imply global recovery support.
+Both scopes pass pre-execution and actual-result reviews; no retries/game reruns
+for diagnosis, source edits or native actions. Next prioritize one default-off
+retirement support/admission guard revision before rare-branch qualification.
+Scope, amendment and receipts (local record).
+
+## Current665 normal collector — supported local slice, 2026-11-15
+
+One reviewed10-command failfast batch generates actual current-source normal125,
+passes its full opening/tail/healing primary, then generates actual healthy
+failed-arrivals125 and rejects stalled liveness. Three focused work/positive-metric
+faults reject; two JS syntax checks and four new Python source compilations pass.
+Coverage4/clearance6, exercised IDs1–48, tail0 and resume0 are bound. Receipt wall
+53.187s; final wall53.363s includes final verification. No retry or unexpected
+stage failure; declared negatives reject at their required stages.
+
+Original refusal coverage is reused under its original source/reviewer/assembly
+bindings; unchanged ancestor source checks are bound instead of rerunning broad
+suites. Both independent review gates accept this normal local slice only. Root
+source/public registries remain unchanged. No native authority follows. Before
+an admitted-abort positive, resolve the static6birthcommands versus5selected/7held
+conflict; that normal batch left the rule intact. The later private health2
+amendment above is separate and does not rewrite its evidence.
+Full receipts and continuation (local record).
+
+## Current665 refusal collector — supported local slice, 2026-11-15
+
+The retained current665 initial-refusal125 positive passes opening/tail/healing,
+required source/reviewer-bound zero cohort metrics,12 commands/12 arrivals and
+zero-subprocess resume. F1 then stops on its unknownSource wrapper: the unchanged
+emitted-build guard rejects at review before the declared audit-opening target.
+The wrapper remains failed. Reviewed V2 reuses primary, binds the retained early
+rejection and separately checks direct unknown-source dispatch, then executes the
+original remaining ten commands verbatim; all eleven pass. This avoids a repeat
+of the expensive unchanged positive and does not bypass the stronger early guard.
+
+Receipt wall38.123s F1/95.230s V2; printed V2 final wall95.401s includes final verify.
+Independent reviews accept only neutral quiet refusal125; current normal/other
+branch positives remained pending at that checkpoint. The normal slice above
+now qualifies; abort/classic/assault still need qualification. Public registries,
+runtime and source IDs are unchanged; native authority stays exhausted.
+Bindings, preserved failure and results (local record).
+
+## Eligible-first source — disabled experimental retention, 2026-11-15
+
+One successor runs the exact old220 budget case first and admits at100/192.
+Normal/partial primary and original10controls pass. F1 then fails before its eight
+admission assertions because a snapshot input was omitted. Preserve that failure;
+reviewed V2 copies the exact frozen input, reuses four passing commands through
+exact bindings and runs14remaining commands successfully. No source/assertion/cap
+is changed to repair packaging. A separate three-path default-off port and fresh
+existing root batch pass92tests plus56build/syntax commands, wall4.581s.
+
+Acceptance is experimental only, with root config unchanged. The current refusal
+and normal slices now qualify as described above; other required positives still
+need exact qualification before any native proposal. Old authority remains exhausted. Existing evidence/helper contracts should be reused
+without broad suites or redoing unchanged simulations. Results and continuation (local record).
+
+## Fresh admission/support batch — stopped on budget, 2026-11-15
+
+One frozen16-command batch executed4commands: generation, composite normal/partial
+primary and original10controls pass; direct controls have7passes and1failure on
+valid melee work220
+versus192. All12syntax/build/compiler tail commands are unrun. No retry/retune/port
+follows. The failed receipt remains authoritative even though old support failures
+now pass. Next scope should run this exact budget positive as primary first, then
+reuse unchanged controls/bindings and verify affected behavior. No native authority
+or competitive acceptance follows. Actual results (local record).
+
+## Fallback ranged guard — rejected local revision, 2026-11-15
+
+One private successor a375513d reuses quiet travel support after cohort partition
+refusal. Normal125 improves current unsupported weapon-observations196→0 and
+unsafe independent birth outcomes512→0/4096, but physical unowned-flag occupancy
+falls295→159 (46.1%) and four-melee readiness remains absent. The frozen primary
+passes; focused controls stop qualification at8/10. An approved diagnostic finds
+fresh ordinary three-ranged contest admission at12 taking the sole healer of
+outside weapons. Partial arrivals at13 newly expose M4 or M1/M3; the quiet helper
+correctly excludes the now foreign-owned healer. Aggregate coverage improvement
+is insufficient for a no-regression or competitive claim.
+
+Reject this standalone revision; noV2, port or later checks. All69 repository
+source files remain unchanged at disabled1f0f10f6. Next: assess fresh admission's
+selected/retained support independence before ownership, together with quiet
+travel, reusing existing helpers. Existing owners/emergency priority, clocks and
+work bounds remain binding. Native authority is exhausted; CPU/competitive
+benefit unknown. Results (local record),
+independent result review (local record) and
+next task (local record).
+
+## Initial-refusal qualification and new support limit — 2026-11-15
+
+Exact28b derived refusal125 passes all common/source opening/tail/healing checks
+with12 ordinary commands/12 arrival actors, bound0cohort rows and resume0. The same
+healthy no-arrival125 rejects solely at the unchanged literal-arrivals guard;
+forged cause and zero-window reviewer digest faults also reject. Nine commands
+pass in41.7seconds. Prior normal assembly coverage is reused, not rerun. No runtime,
+auditor, helper, parser or source registration changes occur.
+
+Post-result analysis exposes the acceptance boundary: ordinary fallback has196
+current range3 support-loss weapon-observations (first R2 at5) and210 failed
+same-healer endpoint certificates. This is unchanged ordinary behavior outside
+cohort ownership, not an all-army guarantee from full source/quiet acceptance.
+Next is its minimal causal reproduction/ownership assessment before any one
+default-off revision or native proposal. Receipts and input-bound witnesses (local record).
+
+## Single-remote reviewer — supported-path local qualification, 2026-11-15
+
+Exact28baf4f3 now passes retained normal125 through the isolated full reviewer:
+48 audited preparation rows, issue-free opening/tail/healing and zero-subprocess
+resume. All12 declared faults reject, including source-safe healthy stall as a
+liveness failure.44 public tests and syntax pass in one19-command97.1second local
+batch. Older dispatch/six-actor rules remain unchanged; no installed helper/source
+registration or generic parser change occurs. Public assembly checks always keep
+`nativeAcceptance:false`. Complete receipts and boundaries (local record).
+
+Initial refusal and genuine abort need independent cause and ordinary literal
+six-command/six-arrival progress. Full exact28b genuine-abort, four-covered/
+already-closed birth and assault-transition positives remain absent.
+The generated initial-refusal full positive now passes; its support boundary and
+next task are recorded above. No native proposal yet; runtime stays off,
+native CPU/competitive benefit unknown and the old match grant exhausted.
+
+## Local single-remote successor — disabled retention, 2026-11-14
+
+The subsequent exact native-birth local experiment qualifies support acquisition
+only: old parent never acquires, successor observes assembly4/separation6. All12
+new controls, the125 no-observed-arrival case,480 current affected cases and56
+build/syntax checks qualify through independently reviewed versioned receipts.
+Preserve the reporter-wrapper66 and the old478/479 suite failure; the latter's
+fixture permits a valid new3+1 receiver. The corrected78-case file adds a genuine
+all-receiver negative. Passing primary/controls/arrival and five unchanged suites
+were reused, not rerun. Enabled28baf4f3 and disabled1f0f10f6 share exact implementation.
+
+The new phase/source remains unqualified by the native collector/schema. This
+local record grants no native authority or acceptance; the stopped trial below
+and all unused-start forfeitures remain binding. Receipts and next qualification (local record).
+
+## Cohort comparison — stopped after native opening rejection, 2026-11-13
+
+Explicit approval for the frozen8-Test/2-hour proposal produced2starts with no
+retries/replacements. ZB1 passed full selected-window audits and independent
+review; ZC1 failed its opening source proof at1 because birth territory ownership
+preempted cohort planning. The remaining6starts are forfeited. Comparison is
+inconclusive and the strategy remains disabled. Original source and both inactive
+workspaces are restored; the client lease is released.
+
+The existing rejection resolver does not admit this capture's singleton proof
+issue. A separately reviewed exact-ZC1 external copy pins14 actual inputs, keeps
+all301 issues verbatim and returns valid:false only through the existing guarded
+collector callback. Syntax and read-only inspection passed before one negative
+disposition, inconclusive decision and close. Failed stage intent/log and unrun
+tail/healing/full-CPU/exercise checks remain unchanged or unknown. No acceptance
+predicate, installed resolver, workflow source or frozen plan was changed.
+Advisory queued GEC1 is not authority: invalid evidence and the permanent stop
+prohibit continuation. Receipts and next task (local record).
+
+## Local development cadence
+
+Keep one strategic candidate in progress, selected from the current project
+checkpoint. Finish its discriminating evaluation or record a precise external
+blocker before opening another strategy branch. Use [project status](../project-status.md)
+for the current executable task. Exact current normal and initial-refusal slices
+pass within their stated limits; other branch positives remain unqualified.
+
+Use two independent review gates per bounded experiment: review the complete
+hypothesis/source/evaluator/check selection before execution, then actual results,
+integration and limitations before retention. Routine local checks inside that
+scope run as a batch without individual approval rounds. New source/input/metric
+scope or an actual failure requires reassessment. This does not alter native
+source, CPU, evidence, client, budget or authorization guards below.
+
+Assign non-overlapping implementation, strategy/safety and evaluation work when
+beneficial, with one coordinator integrating decisions. Run the discriminating
+primary before broad regression qualification. Reuse accepted unchanged coverage
+through exact source/input/environment bindings, and keep detailed receipts in
+the task packet rather than repeating long narrative histories.
+
+`npm run qualify:cohort -- /absolute/new-directory [--reuse /absolute/prior/receipt.json]`
+wraps only the two explicit generated cohort test files and the existing package
+build/syntax check list. It executes each validated Node command directly, without
+npm lifecycle hooks, npm configuration or a script shell.
+`tools/qualify-opening-cohort.js` uses the current Node executable, removes
+source overrides/preload variables from child environments, bounds each command
+to120seconds and a4MiB captured output buffer per stage, stops on failure and never retries. It records
+actual exits, complete bounded stdout/stderr, monotonic local timings and one
+checkpoint. A stale build stops before child execution; it never regenerates code.
+
+Reuse requires a passing receipt, identical runtime build and Node identity,
+sanitized environment and all JavaScript/module source bytes/modes under
+`src/`, `tools/` and `tests/`, plus package.json. Only source files are fingerprinted;
+historical/replay JSON payloads are not read. The selected test imports remain
+subject to the router's generated-only review. Matching log hashes and complete
+non-skipped TAP coverage are checked before copying prior logs. Reused commands
+have zero executions/current execution time and retain their original timing;
+changed bindings execute fresh checks, and invalid evidence fails closed. This is
+local command reuse, not independent review, native qualification or game authority.
+
+Fresh execution gives child commands a private scratch directory and checks
+available space before launching them. The budget is 128 MiB of expected scratch,
+32 MiB for closeout and a 2 GiB free-space floor. Scratch allocation is checked
+between stages rather than enforced as a filesystem quota. One output parent
+admits one execution at a time and retains up to eight pending or failed scratch
+directories within a 512 MiB allocation budget. An interrupted owner's lock
+blocks further attempts until reviewed.
+
+The `--record-review` command binds an approved independent review to the passing
+receipt and verifies and syncs its logs before disposing of its private scratch.
+Failed and interrupted scratch stays available for diagnosis. Existing result
+paths and earlier receipts remain usable, and native and M2h retention rules
+continue to apply.
+
+For the next five sessions record observed investigation, implementation,
+validation, review, match-preparation and documentation time in the existing task
+packet, marking missing data unknown. Track hypothesis-to-competitive-decision
+latency and external waits. The batch supplies validation durations only; neither
+local timing nor a passing batch establishes faster wins, Arena CPU or win rate.
 
 ## Start and resume
 
@@ -32,7 +399,7 @@ does not allocate another game budget or authorize a new comparison.
 
 The implementation's real invocation, exact plan, qualified source prerequisites
 and runtime-only materializer are retained here:
-`/Users/zoltanka/.local/share/pain-and-gain-evidence/autonomous-arena-20261030-i4q3y8m4/`.
+the local evidence location.
 Its `session/plan.json` is the current concrete schema example; the original
 proposal and any corrected versions remain preserved. Do not initialize another
 session to erase consumed budgets or unresolved operations.
@@ -129,7 +496,7 @@ exercise metrics. Completion reports `diagnostics-complete`; invalid evidence
 reports `diagnostics-invalid`. No valid result means unknown, never victory.
 
 The implementation has generated qualification under
-`territory-defense-20261031-zdVaLS/workflow-tests` in the external evidence root,
+the retained run archive,
 including genuine configured-loop frames150–152 and synthetic failure controls.
 This run expired before any new start. Real HTTP collection and live middle-window
 qualification remain incomplete. Preserve its deadline and zero-start checkpoint;
@@ -139,7 +506,7 @@ observations, while retaining all predecessor counters and decisions.
 ### Exact safe-recruitment native packet — local preflight, 2026-11-02
 
 The source-bound2180 packet in
-`/Users/zoltanka/.local/share/pain-and-gain-evidence/safe-recruitment-native-packet-20261101-muns4mo6/`
+the local evidence location
 assembles the existing six diagnostic execution helpers, qualified isolated
 `SafeRecruitmentAudit` bridge, native retrieval-tool pins and validator fields.
 An actual preparation before witness rejects the standalone runner manifest's
@@ -180,7 +547,7 @@ qualify competitive retention. Native provenance and performance remain unproved
 
 The user approved the prepared30-minute, one-Test-start, zero-retry allocation.
 Client1.0.14 ran exact2180 against available temik911 v207, match
-`6ae87ec1fdfc3eb9c4cc22af`: native UI and independent metadata both report Defeat1338.
+`replay-ref-045`: native UI and independent metadata both report Defeat1338.
 Seven bounded GETs retained13,044,908 decoded bytes; shutdown acknowledged ticket
 release and child exit. The three readers and map stages completed for450 unique
 selected observations:1–150,151–400,1288–1337. Emitted build and opponent code bind.
@@ -210,7 +577,7 @@ keeping this frozen invalid result; analyze bounded territory recovery from this
 selected evidence before proposing matched baseline/candidate games. This one-start
 allocation is exhausted; no further match is authorized by it.
 
-[Plan, controls, transport/audit failure, observations, restoration and verification](/Users/zoltanka/.local/share/pain-and-gain-evidence/safe-recruitment-live-20261102-f8wnwc8c/record.json).
+Plan, controls, transport/audit failure, observations, restoration and verification (local record).
 
 ### First-tick CPU audit successor — generated qualification, 2026-11-02
 
@@ -229,20 +596,19 @@ The native first-tick record is cited from the prior compact task record; no
 native raw capture or observations were parsed or semantically reviewed;
 preservation used hashes only.
 
-The successor remains isolated at
-`/Users/zoltanka/.local/share/pain-and-gain-evidence/first-tick-audit-20261102-alyw0plr/`.
+The successor remains isolated locally.
 Its `successor-template.json` and generated adapter inputs bind the new auditor
 and control hashes. They are generated qualification inputs, not fresh live
 permission or an initialized session. Future native use needs a new pinned plan,
 current observations and covering allocation; keep the previous invalid session
 closed. Neither gameplay improvement nor native successor acceptance is proved.
 
-[Implementation, exact diff, controls and verification](/Users/zoltanka/.local/share/pain-and-gain-evidence/first-tick-audit-20261102-alyw0plr/record.json).
+Implementation, exact diff, controls and verification (local record).
 
 ### Exact three-point audit successor — generated qualification, 2026-11-02
 
 The isolated package at
-`/Users/zoltanka/.local/share/pain-and-gain-evidence/three-point-audit-20261102-s3f66tch/`
+the local evidence location
 binds baseline2180 and childedf0, a separate Node-only profile of inactivea03.
 Its exact40-file source proof and bounded3-point fresh-admission checks compose
 with the first-tick-corrected full auditor. Original issue lists are not filtered.
@@ -264,11 +630,11 @@ start fields; generated completion in memory is not native authorization.
 A future native plan must bind this exact profile/auditor/template, fresh covering
 allocation and current observations; no old budget or invalid outcome is reset.
 
-[Qualification, exact bindings and read-only verification](/Users/zoltanka/.local/share/pain-and-gain-evidence/three-point-audit-20261102-s3f66tch/record.json).
+Qualification, exact bindings and read-only verification (local record).
 
 ### Capture-modifier successor — generated qualification, 2026-11-02
 
-[The local package](/Users/zoltanka/.local/share/pain-and-gain-evidence/capture-strength-qualification-20261102-ole7dp88/record.json)
+The local package (local record)
 ports only the selected correction into inactive06fa802c and Node-only3a3650ba.
 Baseline2180 and oldedf0 remain frozen. Exact40-file proof/config equality,123
 isolated gameplay checks,76 full-audit controls and25 runner controls pass. The
@@ -291,7 +657,7 @@ or silently substitute the working root or new build into the oldEDF plan.
 
 ### Capture-strength matched trial packet — tested preparation, 2026-11-02
 
-[The successor packet](/Users/zoltanka/.local/share/pain-and-gain-evidence/capture-strength-trial-20261102-v_5p03t2/START-RESUME.md)
+The successor packet (local record)
 binds exact2180/3a and qualified capture-modifier audit. Fresh disposable40-file
 workspaces isolate future client writes from all parent profiles. Two diagnostic
 Tests include middle151..400 before eight separate comparison Tests. Shared scope
@@ -320,11 +686,11 @@ limits or deleting evidence. No root source, parent profile or live state change
 Prepare/approve/fill actual observations only through this new packet; oldEDF and
 all previous native ledgers remain sealed. The draft cannot initialize. Native
 CPU, capture and competitive benefit remain unproved.
-[Scope, guards, preflights and preservation](/Users/zoltanka/.local/share/pain-and-gain-evidence/capture-strength-trial-20261102-v_5p03t2/record.json).
+Scope, guards, preflights and preservation (local record).
 
 ### Horizon matched trial packet — tested preparation, 2026-11-02
 
-[The horizon packet](/Users/zoltanka/.local/share/pain-and-gain-evidence/horizon-trial-20261102-0xlp11pe/START-RESUME.md)
+The horizon packet (local record)
 binds2180/c10b and its full qualified horizon auditor, using new disposable
 3463/351e inactive workspaces. The existing generic runner, native controller,
 foreground exercise/budget guards and supervisor are unchanged. Scope remains
@@ -346,11 +712,11 @@ branch witness only. Preserve the original3a packet and all closed native ledger
 Next obtain covering allocation, observe actual client/source/arena/opponents,
 freeze versions and use the existing verified-load/restoration workflow. Early-
 ending games leave the horizon correction unexercised; no promotion is permitted.
-[Scope, controls and preservation](/Users/zoltanka/.local/share/pain-and-gain-evidence/horizon-trial-20261102-0xlp11pe/record.json).
+Scope, controls and preservation (local record).
 
 ### Any-member matched trial packet — tested preparation, 2026-11-02
 
-[The any-member packet](/Users/zoltanka/.local/share/pain-and-gain-evidence/member-trial-20261102-23kx4zib/START-RESUME.md)
+The any-member packet (local record)
 binds2180/813c, the complete qualified audit and fresh disposable3463/0347 sources.
 The same three phases,90-minute/ten-start limit, zero retries, first-failure stop,
 restoration and non-retention scope apply. Native controller/runner/guards,
@@ -376,7 +742,7 @@ and horizon exercise, CPU/capture/win value remain unqualified without attributa
 observations; admission counters alone cannot prove them. Keep prior packets and
 closed ledgers frozen. Next obtain covering allocation and actual prelaunch source,
 arena/opponent observations before any client operation; no promotion is permitted.
-[Controls, scope and preservation](/Users/zoltanka/.local/share/pain-and-gain-evidence/member-trial-20261102-23kx4zib/record.json).
+Controls, scope and preservation (local record).
 
 ### Approved any-member trial — prelaunch control blocker, 2026-11-02
 
@@ -387,7 +753,7 @@ combat/src build2b62. Native coordinate actions twice returned
 show the description page. Test availability and current opponents could not be
 verified safely. The visible `Test 0` is uninterpreted; Fame was not selected.
 
-The [live checkpoint](/Users/zoltanka/.local/share/pain-and-gain-evidence/member-trial-20261102-23kx4zib/live-checkpoint.json)
+The live checkpoint (local record)
 and durable sibling `stop.json` record zero starts, failed starts, retries, GETs
 and initialized native sessions. No source/profile activation occurred;53 original
 source pins/modes,517 root files and1548 prior artifacts passed preservation
@@ -407,7 +773,7 @@ All53 original source pins/modes remain unchanged; zero matches/GETs or profile
 activations occurred. This establishes UI recovery, not gameplay qualification.
 
 The old checkpoint still rejects `allocation-stopped-recovery-only`, as intended.
-A [replacement proposal](/Users/zoltanka/.local/share/pain-and-gain-evidence/member-recovery-20261102-vcj7engq/authorization-proposal.json)
+A replacement proposal (local record)
 preserves that stop and the original22:43:58UTC deadline, reuses sealed sources
 and byte-identical checkpoint/exercise code, and requests explicit replacement
 roots without additional starts/retries/time. Three-plan in-memory scope checks
@@ -418,7 +784,7 @@ the two diagnostics before the conditional eight-game comparison.
 
 ### Three-point trial packet — tested preparation, 2026-11-02
 
-The [packet](/Users/zoltanka/.local/share/pain-and-gain-evidence/three-point-trial-packet-20261102-fixqdg9f/START-RESUME.md)
+The packet (local record)
 proposes three phases under one90-minute/10-Test-start allocation: baseline2180
 and candidateedf0 diagnostic games with middle151..400 against temik911, followed
 by eight opening/tail comparison games against Golden Eagle and reserved zGeneral,
@@ -452,11 +818,11 @@ unexercised. This is an explicit analysis step, not an automated exercise gate.
 The allocation is non-retaining even if observational comparison gates pass.
 Native CPU, objective capture and win improvement remain unproved. Existing
 invalid native temik Defeat and closed ledgers are not reopened or reclassified.
-[Proposal, controls, preflights and preservation](/Users/zoltanka/.local/share/pain-and-gain-evidence/three-point-trial-packet-20261102-fixqdg9f/record.json).
+Proposal, controls, preflights and preservation (local record).
 
 ### Margin-loop successor collector preflight — generated qualification, 2026-11-02
 
-[The exact2180/d531 packet](/Users/zoltanka/.local/share/pain-and-gain-evidence/margin-preflight-20261102-792sh8bw/RESUME.md)
+The exact2180/d531 packet (local record)
 connects the qualified margin-loop source/full auditor to the existing generic
 runner/controller/adapter. Fresh40-file disposable sources remain3463/cb3d
 inactive; Test profiles produce2180/d531 without absorbing working715f. Old813c
@@ -486,11 +852,11 @@ must identify this build pair/roots, followed by actual versions/source/arena,
 loaded/emitted-build binding, native ownership/reserve-before-PLAY/restoration
 and strict80ms/error/evidence gates. Do not carry old approval to this successor,
 erase a stop, renew a clock or substitute d531 into the frozen813c packet.
-[Controls, execution, provenance and read-only resume](/Users/zoltanka/.local/share/pain-and-gain-evidence/margin-preflight-20261102-792sh8bw/record.json).
+Controls, execution, provenance and read-only resume (local record).
 
 ### Quiet-horizon successor collector preflight — generated qualification, 2026-11-03
 
-[The new exact2180/4c9a packet](/Users/zoltanka/.local/share/pain-and-gain-evidence/quiet-horizon-preflight-20261103-r1914t3p/RESUME.md)
+The new exact2180/4c9a packet (local record)
 binds the isolated fresh-quiet horizon source and its complete auditor to the
 unchanged adapter, readers, map validators and sandboxed review runner. Both
 40-file disposable sources remain inactive3463/f08c. Two-file Test profiles bind
@@ -539,11 +905,11 @@ restoration after rejection/interruption and no promotion. It allocates no start
 or clock. Verify matched opponent versions and distinguish diagnostics from
 comparison; unknown seeds/sides and near-horizon opportunities remain limitations.
 Preserve all old stops/deadlines and never substitute this source into d531/813c.
-[Bindings, failure recovery and verification](/Users/zoltanka/.local/share/pain-and-gain-evidence/quiet-horizon-preflight-20261103-r1914t3p/record.json).
+Bindings, failure recovery and verification (local record).
 
 ### High-value strength successor collector preflight — generated qualification, 2026-11-03
 
-[The exact2180/b65b packet](/Users/zoltanka/.local/share/pain-and-gain-evidence/quiet-strength-preflight-20261103-rn7v51pf/RESUME.md)
+The exact2180/b65b packet (local record)
 connects the qualified projected-strength source/full auditor to the unchanged
 adapter, readers, map checks and sandboxed runner. Both40-file disposable sources
 remain inactive3463/90de; two-file Test profiles bind2180/b65b. Workingd58a/mixed
@@ -590,7 +956,114 @@ stop, restoration after rejection/interruption and no promotion. Run matched
 diagnostic prerequisites before repeated comparison; confirm current opponent
 versions and report unknown seeds/sides, holdout/known-win and natural branch
 coverage. Preserve all older stops/deadlines and never substitute b65b into4c9a.
-[Bindings, controls, provenance and resume](/Users/zoltanka/.local/share/pain-and-gain-evidence/quiet-strength-preflight-20261103-rn7v51pf/record.json).
+Bindings, controls, provenance and resume (local record).
+
+### Mixed-clock native diagnostic packet — local preflight, 2026-11-04
+
+The current exact mixed-clock collector now has an inactive prospective native
+packet for enabled `be08e531` / inactive `bddaa76d`. Its six execution helpers and
+source-bound auditor are unchanged from the completed generated qualification.
+The prepared 41-file workspace stays inactive; the frozen Test/profile copies
+are never selected. No controller session or native allowance is initialized.
+
+The fixture's 192 MiB job limit rejects the conservative native reservation for
+1,799 of 1,999 supported durations (first at 202). The native template alone raises
+the existing permitted budget to 256 MiB and sets 12/16/8 MiB artifact caps. The
+same estimator covers all 1,999 durations, using ten byte-count/cap shapes; maximum
+260,210,688 bytes at duration 302 includes all native raw allowances, every reader
+partial/final/atomic peak and 4 MiB controls. Runtime work and estimator/helper
+algorithms are unchanged. Actual extraction can still fail an individual cap.
+
+The actual adapter/request/readers/maps/network-denied audit chain accepts the
+retained 410-frame generated source under the native template, reports 60 mixed
+active ticks, and rejects a second generated job with 80 ms at middle-only 300.
+Both runs preserve failed evidence and resume without subprocesses. Three storage
+controls reject aggregate-window overflow and oversized caps while preserving the
+positive job, and accept the bounded native budget. Fifteen pure plan/profile/
+in-memory protocol checks and root check pass. Initial plan-test error labeling
+expected a named path error; the existing validator correctly throws a TypeError
+for null. That failed assertion and corrected exact-code expectation remain; no
+controller or authorization code was changed.
+
+Read-only guards pass all twelve retained registries. The client lease is released,
+and the previous one-start diagnostic is expired/budget-exhausted with no current
+operation. Historical original source bytes/modes match all 27 files; selection
+is unobserved and cannot supply a fresh original-source binding. The proposed
+one-start/90-minute/zero-retry request remains unapproved; authority, start and
+native original-source fields are null and the opponent is unselected. Approval
+must precede fresh client/source/opponent observations and ordinary initialization.
+Keep all existing source/map/load/CPU/error/invalid/uncertain-start stops and exact
+restoration. No ranked submission, comparison retention or competitive credit is
+implied. No root runtime/tool/test edits, supervisor or authorization changes,
+client/login/HTTP operations, or Git history/index writes occurred.
+Prepared request, sealed sources/helpers and resume (local record).
+
+### Melee recovery full audit — offline qualification, 2026-11-04
+
+The [melee successor](flag-raid-2026-10-28.md#melee-full-audit--offline-qualification-2026-11-04)
+freezes enabledec0d8472 against native-tested295d8279. Its copied callback binds
+complete full audits to new birth-qualified H/M/M/M/contact/disarm rules without
+filtering inherited issues.500 generated frames, two accepted collectors, three
+rejected fault collectors,23 audit/source,8 summary and5 plan checks pass.
+Resumes issue zero commands. Root source/gates, installed helpers and supervisor
+remain unchanged; no actual Arena CPU or match benefit is established.
+
+For a future authorized diagnostic, consume the exact stage/source-bound full
+metrics with the sealed read-only consumer. It reports72 unique melee-active
+ticks in the generated candidate, including disarmed171 and three scheduled
+attacks, and no exercise credit for rejected cases. New melee fields do not alter
+the installed controller's exercise-field vocabulary or authorize retention.
+Prospective plans are unstartable placeholders. No existing native budget remains.
+The new bounded request (local record)
+needs covering approval plus fresh prelaunch original-source/files/modes, guard,
+control and opponent observations. Exact restoration is required after each Test.
+Qualification and resume (local record).
+
+## Opening-cohort qualification boundary — 2026-11-13
+
+The exact enabledadcbf173 private copied full reviewer now qualifies its exercised
+opening/assault paths. An independent source/graph audit precedes the cohort
+ownership exemption; exact-source liveness replaces only that build's impossible
+six-mover requirement. All older builds keep the literal old predicates. Common
+source/map/birth/schema/tactics/strength/CPU gates remain. The installed controller,
+registries and runtime are unchanged, and priority/relief/recovery/rendezvous paths
+remain unqualified/fail closed.
+
+The final generated batch accepts3 positive collectors, rejects11 faults, passes
+4 inherited-rule witnesses and48 focused tests plus build/syntax. All positive
+resumes use0 subprocesses. Two preparation failures are retained; final raw inputs
+are reused without gameplay regeneration. Canonical diagnostic plans retain their
+original two gates; the zero-exercise required-metric API is verified directly on
+actual bound window metrics. No diagnostic schema or native authority was widened.
+
+`npm run test:arena-evaluation` includes the public marker/liveness controls;
+`tools/opening-cohort-liveness.js` alone never grants full/native acceptance.
+Next prepare exact comparison profiles, conditions, metrics, finite budgets and
+restoration, resolving any missing baseline qualification before a new native
+request. Earlier authority remains spent.
+All versions, commands, scope and reviews (local record).
+
+## Birth-cohort comparison preparation — 2026-11-13
+
+The exact one-flag controlb23f099d and candidateadcbf173 now have local bound-reader
+coverage through diagnostic550/2000 and comparison2000. Both run2000 actual generated
+iterations, retaining full fetched chunks with exact short-prefix equality; no
+native outcome or CPU measurement follows. Legacy6-actor control liveness passes,
+and unsupported branch presence is checked across all generated ticks, including
+unretained history. The same existing schema/map/birth/tactics/work/CPU gates apply.
+
+The prepared canonical plan requests8 Tests/2hours, two samples perarm per fixed
+zGeneral45/GoldenEagle247 version, with firstpair preflight included. It retains
+minimumOpponents2/minimumPerArm2, strict total wins and required cohort exercise.
+No extra diagnostics, retries/replacements, production activation or allowance reset.
+Native coverage remains opening1..150 plus final50; middle is unknown in actual
+comparison mode. Source/identity/CPU/restoration/unsupported-path failures stop;
+losses alone do not. The exact53-file original client source differs from the root
+repo and must be verified/restored separately, alongside both inactive69-file trials.
+
+Prepared timestamps/metadata are not authority. No native session or approval exists;
+fresh explicit user approval and live source/guard/version verification precede
+sealing/initialization. Exact proposal, source profiles and stop/restore rules (local record).
 
 ## Operation protocol
 
@@ -608,6 +1081,10 @@ Events in order:
 1. `{"type":"prepare","job":"game01"}` verifies pins and switches only the
    isolated trial config/build to its sealed profile. State becomes `selecting`
    before UI actions; no game is counted yet.
+   Source replacement preserves each workspace file's existing permission bits;
+   private state/report/ownership publication remains0600. Verify sealed source
+   modes independently after staging and restoration. Preserving an already wrong
+   mode does not repair it or waive that gate.
 2. Codex selects that exact source through the observed source picker and verifies
    the sole intended opponent/version and PLAY1. Submit `reserve` with job,
    observed source, opponent and a nonempty observation. This durably records
@@ -813,6 +1290,29 @@ survival, territory income and CPU are diagnostics, not substitute win evidence.
 Unknown opponents and versions remain uncovered. Do not spend keys/tokens or
 change competitive submissions as part of this Test workflow.
 
+### Offline mixed-quartet comparison
+
+`compareRetainedMixedExercise` in
+[arena-evaluation-mixed-comparison.js](../../tools/arena-evaluation-mixed-comparison.js)
+reads two explicitly selected, already audited diagnostic job directories. Pass
+`{ baseline, candidate, cpuStopMs }`, with each arm supplying the absolute
+`directory`, expected `matchId`, `build`, auditor SHA-256 (`auditor`), and
+`reviewSha256` from its retained seal. The default CPU threshold is 80 ms. The
+arms require distinct match and build IDs, the same pinned auditor, and the same
+opponent code and version. The baseline must contain no active mixed ticks.
+
+The comparison authenticates the result and its metric bindings, checks the
+duration-clipped opening, applicable middle, and final 50 preterminal ticks,
+and verifies the middle's tick-150 context. It counts only marked active mixed
+ticks and unions consistent overlaps. A valid comparison with zero candidate
+activity returns `unexercised`. A missing required report, invalid audit, or
+conflicting overlap blocks the comparison before it returns an activity result.
+A match with no preterminal tick after 150 has no applicable middle window.
+Results include each arm's tick IDs and window counts and flag generated
+evidence. This read-only path issues no requests, starts no Tests, and makes no
+retention or promotion decision.
+[ADR 0004 amendment](../decisions/0004-replay-evidence-and-analysis-roadmap.md#offline-mixed-quartet-comparison-amendment--2026-11-30)
+
 ## Verification
 
 ```sh
@@ -938,8 +1438,7 @@ pass; unchanged earlier suites were reused rather than repeated.
 
 ## Buffered-group continuation and negative-audit disposition
 
-The isolated follow-on plan is retained at
-`/Users/zoltanka/.local/share/pain-and-gain-evidence/autonomous-arena-20261030-i4q3y8m4/buffered-group-escape/session/`.
+The isolated follow-on plan is retained locally.
 It uses the same baseline, excludes the rejected passage code, and binds only
 the buffered-group selector/integration and generated build change. Candidate
 inactive identity is `05590b0a8410f0dfdb8d88dc253b342caa2c3aae23b48f9da78a42d4f88f9560`;
@@ -950,7 +1449,8 @@ No live result or promotion is implied by these preparation identities.
 Resume the existing operation instead of initializing another session:
 
 ```sh
-npm run arena:evaluate -- status /Users/zoltanka/.local/share/pain-and-gain-evidence/autonomous-arena-20261030-i4q3y8m4/buffered-group-escape/session
+# SESSION_DIR is the absolute directory of the existing local session.
+npm run arena:evaluate -- status "$SESSION_DIR"
 ```
 
 Its original deadline remains **2026-10-30T06:18:50.918Z**. The prior seven
@@ -1030,7 +1530,7 @@ This correction can invoke the existing bounded detour classifier; generated
 success is not a live CPU or gameplay-benefit result.
 
 The expired predecessor's start/resume directory was:
-`/Users/zoltanka/.local/share/pain-and-gain-evidence/autonomous-arena-20261030-i4q3y8m4/owned-target-travel/session`.
+the local evidence location.
 Its immutable plan carries nine prior starts, candidate3/3, ten scheduled games
 and the original `2026-10-30T06:18:50.918Z` deadline (at most19 aggregate starts).
 Baseline Test build remains `c8d9ecd60b7866f1821bada51f9236036e5dfaa01b2996687048093470a046f5`;
@@ -1087,8 +1587,8 @@ Subsequent resumes use `status` and the existing operation protocol, not another
 enforcement service.
 
 The current renewed session is
-`/Users/zoltanka/.local/share/pain-and-gain-evidence/autonomous-arena-20261030-i4q3y8m4/owned-target-travel/renewal-20261030T181750Z/session`.
-Its [sealed plan](/Users/zoltanka/.local/share/pain-and-gain-evidence/autonomous-arena-20261030-i4q3y8m4/owned-target-travel/renewal-20261030T181750Z/session/plan.json)
+the local evidence location.
+Its sealed plan (local record)
 keeps the same ten-job comparison and owned-target candidate, with a deadline of
 `2026-10-30T22:17:50.492Z`, two failed starts maximum and zero retries. Nine prior
 starts and both earlier rejected candidates remain recorded; this comparison
@@ -1164,7 +1664,7 @@ failure remains a rejection. These commands do not authorize an unreviewed
 correction, another match, changed gameplay or relaxed candidate checks.
 
 The reviewed correction was applied to the stopped baseline match
-`6ae4e67352f6768603fa55c1` (Geodafence v5, Defeat1405). Normal collection then
+`replay-ref-046` (Geodafence v5, Defeat1405). Normal collection then
 completed with200 valid selected ticks and peak ordinary CPU58.339755ms. All six
 completed fetch/request/extraction/map stages and21 retained bindings were
 independently verified unchanged; no fetch or match was repeated. The original
@@ -1172,11 +1672,11 @@ independently verified unchanged; no fetch or match was repeated. The original
 33 adapter/recovery Node checks and `npm run check` passed, with an independent
 review of exact source, transaction scope, serialization and interrupted resume.
 
-The [correction archive](/Users/zoltanka/.local/share/pain-and-gain-evidence/rated-loss-metadata-20261030-tmawdoo7/upgrade-comparison/audit-contract-correction/correction.json)
+The correction archive (local record)
 links original plan `0f610bb4a30cf42717a1fe2686357b38c409eac9a566117d66453fee089ac32e`
 to active plan `9a304fb189b644e8015938c7d36b843173c73709cdb647fb0810047bf37c1d02`.
 The original supplemental exercise gates remain mandatory through this lineage.
-At the [resume checkpoint](/Users/zoltanka/.local/share/pain-and-gain-evidence/rated-loss-metadata-20261030-tmawdoo7/upgrade-comparison/resume-checkpoint.json),
+At the resume checkpoint (local record),
 game02 is prepared/selecting with no launch intent, one consumed start, zero
 failed starts/retries and the unchanged22:17:50.492UTC deadline. Baseline is
 inactive; candidate Test profile is prepared. The last visible source was the
@@ -1193,7 +1693,7 @@ The pending UI checkpoint above is historical: the coordinator reconciled the
 client and completed the four-game comparison, then its separately reviewed
 six-game continuation. Their sessions are `upgrade-comparison/session` and
 `upgrade-continuation/session` under
-`/Users/zoltanka/.local/share/pain-and-gain-evidence/rated-loss-metadata-20261030-tmawdoo7/`. The continuation retained
+the local evidence location. The continuation retained
 the same deadline, source pins, audit correction lineage and both manual exercise
 gates. Its own automated eligibility and combined per-opponent gates both had to
 pass; combined results could not override a continuation-only rejection.
@@ -1215,7 +1715,7 @@ the minimally corrected54 source; it did not replay unsafe uploaded54.
 
 The first comparison was baseline1/2 versus candidate2/2; the six-game
 continuation was2/3 each. All ten games were valid. The
-[independent combined review](/Users/zoltanka/.local/share/pain-and-gain-evidence/rated-loss-metadata-20261030-tmawdoo7/upgrade-continuation/independent-comparison-review.json)
+independent combined review (local record)
 binds each match to its exact build and records2000 selected diagnostic ticks,
 peak ordinary CPU66.142608ms below80ms, and both mandatory support and observed
 non-centre ownership/income gates. Candidate losses remain included. Samples
@@ -1232,7 +1732,7 @@ were unchanged. Its last observed Fame timer was04:41:32, beyond the remaining
 session window. Source-picker recoveries used the observed open panel and the
 appropriate Return/KP_Enter action; neither created a game attempt.
 
-The [final checkpoint](/Users/zoltanka/.local/share/pain-and-gain-evidence/rated-loss-metadata-20261030-tmawdoo7/upgrade-continuation/final-checkpoint.json)
+The final checkpoint (local record)
 binds closed state/report/reviews and verifies106 original/inactive file pins.
 The linked comparison's ten starts include one already started before the
 latest user turn and nine newly started in that turn. Totals are29 cumulative
@@ -1252,7 +1752,7 @@ owned-target experiment's rejection and all original audit failures separately.
 ## Urgent pair handoff audit — renewed candidate, 2026-10-30
 
 The explicitly renewed run at
-`/Users/zoltanka/.local/share/pain-and-gain-evidence/urgent-pair-handoff-20261030-ioy4494f/`
+the local evidence location
 starts19:23:27UTC and ends23:23:27UTC, sharing30 new starts and3 candidates across
 all agents while preserving29 historical starts and their decisions. Its first
 planned comparison has ten games: Geodafence v5 three per arm, Rozzel v19 one per
@@ -1286,8 +1786,8 @@ cannot satisfy this predeclared opening gate. All ten valid jobs, no observed
 per-opponent win-rate regression, sampled CPU below80ms and independent review
 remain mandatory. No exercise means no promotion, even if every game is won.
 
-The [workflow verification](/Users/zoltanka/.local/share/pain-and-gain-evidence/urgent-pair-handoff-20261030-ioy4494f/workflow-verification.json)
-and [independent qualification](/Users/zoltanka/.local/share/pain-and-gain-evidence/urgent-pair-handoff-20261030-ioy4494f/independent-qualification-review.json)
+The workflow verification (local record)
+and independent qualification (local record)
 precede initialization. Start/resume uses the same controller protocol above:
 read status, reconcile the real source and any pending launch, reuse completed
 hash-bound collection stages and restore the original source after each game.
@@ -1369,7 +1869,8 @@ Resume by reading `retained-validation/final-checkpoint.json` and
 `next-priorities.json`, then inspecting the existing session:
 
 ```sh
-npm run arena:evaluate -- status /Users/zoltanka/.local/share/pain-and-gain-evidence/urgent-pair-handoff-20261030-ioy4494f/retained-validation/session
+# SESSION_DIR is the absolute directory of the existing local session.
+npm run arena:evaluate -- status "$SESSION_DIR"
 ```
 
 There is no pending game and no remaining start allowance in this run. A future
@@ -1385,7 +1886,7 @@ competitive qualification and universal victory remain incomplete.
 
 The exact v2 audit and opening-only exercise counter were qualified against the
 isolated377f build and frozen in the ten-game plan under
-`/Users/zoltanka/.local/share/pain-and-gain-evidence/terrain-exit-20261030-uos1fqpb/`.
+the local evidence location.
 Five games completed and were independently reviewed before the native client
 window became unavailable. `interrupted-checkpoint.json` records all match IDs,
 builds, review hashes, unchanged deadline, shared counters and outstanding work.
@@ -1422,7 +1923,7 @@ continuation needs its final predecessor bindings and independent plan review.
 ## Quiet ranged replication and close — 2026-10-31
 
 The unchanged twenty-game continuation completed and closed at 00:40UTC under
-`terrain-exit-20261030-uos1fqpb/candidate2-continuation/`. Its own predeclared gates
+the retained run archive. Its own predeclared gates
 passed: c8d9 baseline and 377f candidate each won 9/10 (Geodafence v5 5/6,
 Rozzel v19 2/2, raznikk v1 2/2). Both losses are valid and retained. Candidate
 exercise was 710 opening ticks; one tail tick is diagnostic only. All 4,000
@@ -1444,7 +1945,8 @@ commit occurred. Final native UI showed v54/99 games/rating384 and Fame00:00:00;
 Fame availability does not extend the exhausted Test allowance. Stop launching.
 
 ```sh
-npm run arena:evaluate -- status /Users/zoltanka/.local/share/pain-and-gain-evidence/terrain-exit-20261030-uos1fqpb/candidate2-continuation/session
+# SESSION_DIR is the absolute directory of the existing local session.
+npm run arena:evaluate -- status "$SESSION_DIR"
 ```
 
 Read `final-checkpoint.json` and `live-analysis/next-priorities.json` before a
@@ -1478,7 +1980,7 @@ passed;2,000 selected ticks, maximum sampledCPU64.147216ms,46GETs, no retries,
 all authentication shutdowns acknowledged. Full safety/map audits were not run.
 Incidental UI tick529 exposure is retained as unused analysis scope exception.
 Final evidence, independent reviews and source restoration are bound in
-`terrain-exit-20261030-uos1fqpb/fame-20261031/final-checkpoint.json`.
+the retained run archive.
 
 After rewards and Finish/leave, native cooldown22:38:16 prevents another Fame
 series now. Serverv55 persists after original local source restoration. Rating400
@@ -1489,7 +1991,7 @@ surviving army, without claiming a fix from boundary snapshots alone.
 
 ## CPU comparison closeout — 2026-10-31
 
-The bounded run `cpu-headroom-20261031-2x8q8czf` demonstrates the optional CPU
+The bounded run demonstrates the optional CPU
 gates through30 real Test starts, two complete comparisons and three candidate
 slots. It preserves120 earlier starts and their closed decisions. The twenty-game
 Map/flood optimization is rejected; the ranged-alignment prototype is rejected

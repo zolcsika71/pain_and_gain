@@ -1,5 +1,7 @@
 # Explicit resumable replay extraction
 
+The replay identifiers in the examples below are synthetic.
+
 Status: generated-qualified, with separately scoped retained-copy extraction and
 resume observations. This is a small orchestration mode
 of the existing analyzer CLI, not a storage system, live-cache discovery tool,
@@ -14,9 +16,7 @@ Subsequent explicit reviews exercised decoded-console-json and cache-v5 retained
 inputs, including the closed route-adoption trial's single `/log/67` frame.
 That review retained all selected intermediate observations and same-tick mappings;
 one resume reported logs0/reused1 using hash-validated artifacts, not a repeated
-original-cache read. Its external receipt is
-`opening-route-adoption-functional-trial-20261019-dcBaIi/completion-review.json`
-under `/Users/zoltanka/.local/share/pain-and-gain-evidence/`.
+original-cache read. The completion review is retained locally.
 Source identity, emitted build and human gameplay conclusions were separately
 verified; successful extraction itself still reports human review not-performed.
 Present-byte pins did not upgrade unknown historical integrity. These observations
@@ -43,7 +43,7 @@ partial results and integrity failures are retained as described below.
 {
   "checkpoint": "/canonical/already-authorized-checkpoint.json",
   "completionRecordedAt": "2026-10-18T12:05:00Z",
-  "replayId": "bbbbbbbbbbbbbbbbbbbbbbbb",
+  "replayId": "f00000000000000000000065",
   "source": {
     "scope": "retained-cache-v5",
     "root": "/canonical/retained-response-copies",
@@ -51,7 +51,7 @@ partial results and integrity failures are retained as described below.
   },
   "metadataKeys": [],
   "logs": [{
-    "key": "1/0/https://arena.screeps.com/api/game/bbbbbbbbbbbbbbbbbbbbbbbb/log/100",
+    "key": "1/0/https://arena.screeps.com/api/game/f00000000000000000000065/log/100",
     "representation": "cache-v5",
     "file": "explicit-opening-response.cache",
     "sha256": "REPLACE_WITH_EXACT_RESPONSE_SHA256"
@@ -81,7 +81,7 @@ A decoded descriptor uses the same `key`, safe `file` basename and required
 
 ```json
 {
-  "key": "1/0/https://arena.screeps.com/api/game/bbbbbbbbbbbbbbbbbbbbbbbb/log/100",
+  "key": "1/0/https://arena.screeps.com/api/game/f00000000000000000000065/log/100",
   "representation": "decoded-console-json",
   "file": "retained-console.json",
   "sha256": "REPLACE_WITH_DECODED_INPUT_BYTE_SHA256",
@@ -241,6 +241,16 @@ Three optional request fields make a smaller reservation enforceable:
   it blocks with `output-budget` before invoking the source reader. The request
   and blocked report remain. Omission preserves the previous behavior.
 
+`limits.compactArtifacts` is an optional boolean, defaulting to `false`. When
+`true`, only partial and final extraction artifacts omit JSON formatting
+whitespace. Every parsed field, array order and original raw string is preserved.
+Other value types reject before source reads. Requests, reports, response
+receipts and raw responses retain their existing encoding. Artifact byte limits,
+hashes and stale-artifact checks apply to the chosen bytes; the reservation
+formula is unchanged and assumes no compression savings. The flag participates
+in immutable request binding. Changing it or reader code requires fresh outputs;
+never rewrite an old job or reuse its approval to switch formats.
+
 Use known retained-body sizes as descriptor ceilings, then choose a conservative
 per-artifact ceiling. Call `estimateReviewStorage` before collection and compare
 the sum of reservations with the session's remaining storage, including existing
@@ -262,7 +272,7 @@ rereads. Its full public middle audit accepts ten samples and seven active mixed
 ticks154–160, deduplicated across middle/tail. Context150 comes from the separately
 pinned opening. These are prior generated77e8 observations, not a native match or
 production comparison-adapter qualification. See the
-[checkpoint and exact outputs](/Users/zoltanka/.local/share/pain-and-gain-evidence/review-storage-20261101-jpc_d2t3/record.json).
+checkpoint and exact outputs (local record).
 
 ## Evidence semantics and validation
 

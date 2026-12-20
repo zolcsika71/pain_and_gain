@@ -23,6 +23,38 @@ log, score and combined adapters without enabling production storage. Strict v3 
 problems retain the analyzer's fail/unknown findings. Qualification is scoped
 to synthetic fixtures, not production integration or general analyzer memory.
 
+## Contest capacity screen
+
+`tools/contest-capacity-report.js` is a separate offline necessary-condition
+screen, not an acceptance auditor or runtime dependency. Its guarded CLI reads
+exactly one explicitly supplied, already reviewed `game-state` JSON snapshot;
+there is no discovery, retrieval, managed-capture lifecycle or implicit authority.
+Output binds the input SHA-256, emitted build and tick. Match/opponent/map and
+review provenance must accompany the saved report separately.
+
+The supported input is an intact living roster with exact active-part counts,
+at most14 units per side and the seven rules-correct flags. Injured bodies reject
+because active counts cannot recover destroyed nominal roles. For each non-owned
+flag, include enemies within12 as a lower bound on the contest's opposition.
+Grant ideal recruitment, full nominal damage and arbitrary current positioning to
+all pure functioning weapons. Compare the strongest three weapons with the
+unchanged strict1.25 threshold; failure even here rules out ordinary four-member
+strength admission. Member-proximity reserves can only worsen it.
+
+Enumerate weapon subsets to identify a minimum nominal force passing both current
+and hypothetical post-capture strength, with one functioning pure healer. Capture
+effects use additive global modifiers, including restored enemy healing. This
+post-capture screen is a design condition, not a claim that every existing ranged
+contact branch applies it. At most7×8191 subsets are examined with a healer in the
+14-unit roster. Output separates current quartet impossibility from post-capture
+impossibility. Passing does not satisfy support, ranges, health attrition, enemy
+focus, healing allocation, terrain, clocks or existing role/isolation gates.
+It is not a combat simulation or prediction of capture, survival or victory.
+
+Generated checks: `node --test tests/unit/contest-capacity-report.test.js`.
+The exact50-frame reproduction and application to48741035 are linked from the
+[scoring stalemate diagnosis](flag-raid-2026-10-28.md#scoring-stalemate-capacity-diagnosis--2026-11-06).
+
 ## Interface and input selection
 
 The library interface is:
@@ -138,7 +170,7 @@ and retained file hashes. No large cases, historical Git-object tests or full
 database-backed qualification suites ran. Frozen recipe/oracles and the 24
 authorized expectation deltas remain unchanged. WebStorm tracing confirms the
 three existing adapters; errors/warnings and preservation limits are retained in
-`/Users/zoltanka/.local/share/pain-and-gain-evidence/synthetic-analysis-routes-20261013-1z3RVZ/report.json`.
+the local evidence location.
 This is synthetic consumer integration only, not production authority, general
 analysis capacity or renewed M2h qualification.
 
@@ -218,7 +250,7 @@ Focused retained fixtures verify v2 parity, ordered current/missing/retired
 selections, selection isolation, claim/build/link gates, an exercised hold/release,
 payload corruption, finite limits, generation-change rejection and unchanged
 store/review/evidence state. The new task receipt is
-`/Users/zoltanka/.local/share/pain-and-gain-evidence/synthetic-history-screen-20261013-ct8IC1/report.json`.
+the local evidence location.
 Frozen score contracts and accepted review/analysis routes are unchanged. No real
 capture, import, review command, cleanup, production activation or qualification
 is performed. Production cutover and M2h remain outside this synthetic integration.
@@ -283,6 +315,56 @@ an untagged or missing requested record is never assigned another response's
 build. A replay-level build conflict remains visible, but does not erase a
 finding whose own dependencies all have one compatible build. Conclusions that
 would cross incompatible builds are unknown.
+
+## Flag arrival report for reviewed frames
+
+`tools/flag-arrival-report.js` provides a separate read-only derived report for
+the prepared arrival pilot. It neither changes `analyzeReplay` nor reads managed
+captures, discovers files, collects matches or changes acceptance/retention gates.
+Use `flagArrivalReport(input)` or
+`node tools/flag-arrival-report.js /absolute/normalized-input.json` with Node24.
+The CLI reads only that regular non-symlink file, capped at32MiB, and includes its
+SHA256 in the output. It writes JSON to stdout and never rewrites evidence.
+
+Input explicitly labels `evidenceKind` (`generated`, `reviewed-native` or
+`unverified`), retained in the report without inferring native qualification.
+It identifies `buildId`, `matchId`, `mapHash`, `side` (`player1`/`player2`),
+`opponent: {username, version}`, `terminal: {result, tick}` or explicit null, and
+`frames`. Each frame supplies the original parsed `snapshot`, `movementAttempts`
+(owned actor IDs with actual `move`/`moveTo` attempts, regardless of return code),
+and `cpuMs`. Explicit null means unknown for attempts/CPU. An empty attempt list
+requires complete upstream movement coverage; missing evidence is not a hold.
+Reduce only already-reviewed, explicitly selected observations with original
+hash bindings. The report does not validate those upstream audit/provenance
+claims and must not be used to qualify a capture. No generic raw-log reader is
+added. The retained task's reducer is fixed to its selected sealed artifacts.
+
+At most6000 supplied frames deduplicate to2000 unique match ticks,28 creeps and
+seven flags per frame. Conflicting overlaps, builds, geometry, member slots and
+unsupported phases reject. Identical overlap contributes once; known data may
+enrich explicit unknowns. Runtime code/imports and CPU instrumentation are
+unchanged. Work is bounded by these offline input/roster limits.
+
+Episodes follow observed stable flag/member identities, not permanent slots.
+The report separates first observed ownership, supported local arrival, observed
+defense and consecutive defense handoff. Phase/budget/deadline runs expose the
+old guard/travel mismatch. Quiet owned travel with healer range4 and no group
+movement attempts has explicit runs; healer stationary transitions are measured
+separately. Local arrival uses the source contract's all-four flag range3 and
+same-healer support. Current functioning weapon/MOVE reach supplies quietness.
+Ownership intervals continue after group release while observations remain
+consecutive. Gaps censor episodes and ownership; admission at a clipped start
+and defense before the first observation remain unknown. Ownership/displacement
+are never attributed to a capturer/command. Income is instantaneous points per
+tick, not accumulated score. First-tick CPU stays separate from ordinary samples.
+
+All35 generated regressions cover these boundaries and the explicit-file CLI,
+including explicit before-actions timing and evidence-kind labels.
+The native4a loss versus Golden Eagle247 at1703 yields450 unique selected frames,
+unknown401–1652, a33-observation range4/no-attempt run93–125 and no local arrival
+for that episode. This extends the earlier100–125 manual witness. The generated
+long-route control still has equal parent/candidate arrival33; no competitive
+gain follows. Runtime/builds and the prepared pilot remain unchanged.
 
 ## Validation and merging
 
@@ -421,7 +503,7 @@ is covered by original synthetic tests in
 
 The historical `replay-score-analysis-m2d-recipe.js` and its two frozen JSON
 oracles remain byte-for-byte unchanged. The original recipe's metadata uses
-`_id: "game"`, whereas its request identifies `dddddddddddddddddddddddd`.
+`_id: "game"`, whereas its request identifies `replay-ref-100`.
 The strict adapter must reject this contradiction; retaining the historical
 `established` expectation would weaken the identity gate.
 

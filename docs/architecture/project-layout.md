@@ -1,5 +1,211 @@
 # Project layout
 
+The matched generated pair first observed ownership of flag `n` at tick 15
+with the feature enabled and tick 55 with it disabled. Birth and observations matched
+through tick 11. Both owned all seven flags at tick 200. Each adapter completed
+nine stages and resumed with zero stage dispatches.
+
+Retain the private quiet-fixture result. The next local task is a matched
+post-capture contact case for the attack-reduction tradeoff. Arena CPU and
+competitive win rate remain unmeasured.
+Results (local record) · Independent review (local record) · Checkpoint (local record).
+Enabled adapter qualification (local record).
+Retained window audits (local record).
+Opening audit (local record).
+Original audit refusal (local record).
+Previous ordered qualification (local record).
+
+Previous checkpoint (2026-11-16): [private ranged-guidance primary](flag-raid-2026-10-28.md#supported-ranged-guidance--private-local-pass-2026-11-16)
+passes fixed bow1 progress with zero support failures. The one-expression change
+and build identity remain external; root layout/config/commands are unchanged.
+Ownership proxies tied and later cycling persisted. At that checkpoint, next was
+focused regression and the normal/health125 comparison now completed above.
+Earlier portable failures below retain their original decisions and boundaries.
+
+The [eligible-first refusal fallback](flag-raid-2026-10-28.md#eligible-first-support-proofs--inactive-integration-2026-11-15)
+is now integrated behind the existing default-off cohort/raid gates. `flag-raid.js`
+owns role-separated quiet melee/ranged support and passage exclusion;
+`flag-raid-contest.js` proves selected/retained current independence after strength
+eligibility and before fresh choice/field/ownership. Existing owners/emergencies,
+clocks, limits and single executor remain. No module or development command was
+added. Root ec7a5aa0 keeps original config. The [private current-source refusal proof](flag-raid-2026-10-28.md#current665-initial-refusal--local-source-qualification-2026-11-15)
+and [normal proof](flag-raid-2026-10-28.md#current665-normal-cohort--local-source-qualification-2026-11-15)
+now pass the full collector for their supported paths; other branches and native
+qualification remain pending. Their copied auditors/evaluators live in external task packets,
+with no new runtime module, public registration or development command.
+
+The private [health-abort2 leaf](flag-raid-2026-10-28.md#health-abort-recovery-and-support-gap--local-evidence-2026-11-15)
+now applies a local release-tick progress rule after independently proved admission,
+health cause and observed prefix. Its separate negative-only inherited-rule entry
+still rejects birthcommands1. No runtime/public registry/module/command changes
+follow. The [private retirement extension and ownership response](flag-raid-2026-10-28.md#ownership-response--local-pass-persistent-health-cost-2026-11-15)
+now preserve support in both local worlds. Ownership input releases the earlier
+waiting band; normal objective proxies tie, while territory ownership proxies in
+the health world still decline. The policy remains outside root. Its [certified mixed-healer hold successor](flag-raid-2026-10-28.md#certified-mixed-healer-hold--private-local-pass-2026-11-16)
+now passes both cycle phases and both125 worlds: normal unchanged, health owned
+area283→362 with support0/0/0. The existing field/neighbour/support structure gains
+only bounded rank arithmetic; no field, timer, module or budget is added. Independent
+review retains it privately. [Supported full-source qualification](flag-raid-2026-10-28.md#certified-hold-source-collector--supported-local-qualification-2026-11-16) now passes
+both retained125 paths through the existing common graph and independent original-
+data retirement/owner/field/hold proof. Only validated rangedPairs is projected
+for legacy travel; no common issue is removed. The private graph/wrappers live
+in the external task packet, with no root module or command. The [portable primary](flag-raid-2026-10-28.md#portable-hold-primary--useful-continuation-failed-2026-11-16)
+previously discriminated a safe hold but failed continuation under fixed-neutral
+flag occupancy. The [all-actor owner-response successor](flag-raid-2026-10-28.md#owned-portable-hold--useful-continuation-failed-2026-11-16)
+now releases that pin but still fails same-goal useful continuation after a
+separate audit-only no-pair classification correction. Complete captured128 calls
+are reused without new source/fixture calls. Next is exact captured25/26 field/rank
+attribution; no root port or source layout/command/configuration changes follow.
+Existing root refusal-only guards and default-off registries remain unchanged.
+
+The earlier [rejected fresh-partition stage](flag-raid-2026-10-28.md#independent-fresh-partitions--failed-local-qualification-2026-11-15)
+fixed local partial-arrival support but failed the valid melee budget control.
+That stage left root source/config/build ID/tests/tooling unchanged. Its budget
+composition task is resolved by the current eligible-first amendment above.
+
+The earlier [standalone fallback revision](flag-raid-2026-10-28.md#fallback-ranged-guard--rejected-local-revision-2026-11-15)
+was rejected without repository integration. Quiet support alone did not cover
+outside dependencies after fresh contest ownership took their sole healer.
+That investigation retained no root code change and motivated the combined
+admission/support correction above.
+
+The [observed birth handoff](flag-raid-2026-10-28.md#observed-birth-support-handoff--inactive-local-integration-2026-11-13)
+is owned by `src/strategy/opening-melee-cohort.js`, behind the separate default-off
+`raidOpeningCohortExperiment` and existing raid/local/detour/assault gates.
+`flag-raid.js` owns its twelve-member preparation map before ordinary allocation;
+escape and existing contest/assault owners retain priority. The selected healer
+covers four melee, or exactly three while one remote melee assembles through held
+donor support. Two retained healers independently cover the five ranged. Admitted
+healthy/quiet preparation defers only fresh territory acquisition. Joint selected
+five/held-healer and retained-seven current/proposed certificates cover the army;
+only observed receiver coverage admits the original peel. A narrow
+peel wrapper reuses `group-travel-detour.js`; feasible-leader selection and a
+supported healer fallback avoid the demonstrated occupied-leader cycle.
+Only that wrapper uses cached-neighbor rechecks; generic callers keep their
+existing behavior and work shape. Allocation begins only at tick1, expires at49,
+and never rearms. Observed separation precedes unchanged assault admission.
+Squad membership, the single executor, strength and assault clocks stay unchanged. The separately disabled [neutral capture extension](neutral-cohort-capture-contract-2026-11-17.md#scarcity-first-disabled-runtime-integration--2026-11-17) can instead pin one neutral target with scarcity-first follower assignment; its validated retirement precedes ordinary guarded handoff.
+The [current amendment](flag-raid-2026-10-28.md#single-remote-birth-assembly--inactive-local-correction-2026-11-14)
+observes assembly4/separation6 on the actual birth. For earlier enabled28baf4f3,
+its retained normal stream and derived initial refusal pass the isolated full
+reviewer. Exact665 now also qualifies the neutral quiet initial-refusal125 path;
+the current normal slice also qualifies with48 bound observations and healthy
+no-arrival rejection. Remaining branches, native CPU and competitive acceptance
+remain pending.
+
+The [quiet healer recovery experiment](flag-raid-2026-10-28.md#quiet-disarmed-healer-recovery--inactive-experiment-2026-11-11)
+adds a final idle option in `flag-raid.js`, behind the separate default-off
+`raidQuietHealerRecoveryExperiment` and existing raid/local/detour/assault gates.
+`group-travel-detour.js` reuses its unchanged complete remote route for a healthy,
+dependency-free healer approaching an injured nominal healer with no active HEAL.
+Existing owners, fields and proposals preempt it. Current and proposed first-step
+support exclusions preserve other allies; refusal retains work and never retries.
+A distinct optional `healerRecovery` diagnostic is not a regroup/rendezvous record.
+There is no new movement pass, healer ranking, persistent state or clock. Only
+local healing access is qualified; native CPU and competitive benefit are unknown.
+
+
+The offline `tools/assault-record-audit.js` library provides
+[partial assault public-record checks](replay-evidence-contract.md#assault-public-record-checks).
+It has no runtime import, I/O, supervisor integration or native acceptance path.
+
+The additive offline `tools/opening-cohort-audit.js` checks generated/public opening
+marker consequences only (`nativeAcceptance:false`); the existing evaluation test
+alias includes its controls. Source/full-collector registration remains separate.
+`tools/opening-cohort-liveness.js` separately measures exactadcb public progress
+and keeps `nativeAcceptance:false`. The private copied full reviewer additionally
+checks source/graph/work and common safety gates; local qualification covers only
+its exercised opening/assault paths. Neither library activates an installed source.
+
+`tools/opening-assembly-audit.js` separately checks exact28b single-remote public
+consequences and liveness, with no I/O or native acceptance. It preserves the older
+four-covered partial check and requires the original remote's observed transfer.
+Its private copied Python source proof and common collector qualify those retained
+normal125 and derived-refusal paths for earlier28b only. A separately copied
+exact665 refusal proof and a normal-only lifecycle/false-gate leaf qualify their
+respective current125 paths. Other full positives remain separate; the public
+module stays exact28b-only.
+See the [current evidence boundary](replay-evidence-contract.md#single-remote-full-reviewer--supported-local-qualification-2026-11-15).
+The [ordinary fallback boundary](replay-evidence-contract.md#initial-refusal-and-ordinary-support-boundary--local-evidence-2026-11-15)
+records observed ranged support loss outside cohort ownership; common source/quiet
+acceptance is not an all-army endpoint certificate.
+
+
+The [concentrated assault integration](flag-raid-2026-10-28.md#concentrated-assault--inactive-raid-integration-2026-11-06)
+is owned by `src/strategy/concentrated-assault.js`, called from `flag-raid.js` only
+under the separate default-off `raidConcentratedAssaultExperiment`. Raid,
+local-group and detour options are also required. A separate five-member state
+follows quartet rejection and keeps one attempt per match. The raid map owns all
+five assembly/approach/withdrawal holds or steps before other movement. Terminal
+assault failure returns survivors to existing raid evasion/holds, never ordinary
+pursuit. Quartet state and stable squad membership remain unchanged.
+`loop.js` passes the admitted current-range melee focus to the existing final
+optional `executeTactics` argument. Healing/action order remains unchanged.
+The old fixture path is a compatibility re-export, not a second implementation.
+The [quiet approach gathering amendment](flag-raid-2026-10-28.md#quiet-assault-approach-gathering--inactive-correction-2026-11-08)
+reuses the49-cell field to compact edge melee after a quiet stall, then holds
+weapons until observed healer advancement. Its validated private gather latch
+preserves the original lifetime and ownership; all gates remain off.
+The [diagonal contact amendment](flag-raid-2026-10-28.md#diagonal-assault-contact-alignment--inactive-correction-2026-11-08)
+allows bounded same-range healer alignment while melee contact is incomplete,
+without changing ownership, clocks or the existing movement pass.
+All options remain disabled; no match-performance benefit is established.
+The [ordinary travel guard](flag-raid-2026-10-28.md#assault-support-during-ordinary-travel--inactive-correction-2026-11-08)
+keeps outside armed/injured actors' quiet destinations beyond both possible active
+assault healer positions. It reuses raid candidate selection; emergency evasion
+and the original support/clock rules retain priority.
+
+The [supported subgroup rendezvous](flag-raid-2026-10-28.md#supported-subgroup-rendezvous--inactive-preparation-2026-11-08)
+uses the same idle raid seam and bounded field to transfer observed healing
+coverage before five-member assembly. A validated donor/receiver/goal binding has
+no clock or separate movement pass; all existing assault gates remain disabled. The
+inactive concurrent recruitment uses the same route/work budget for one unsupported
+remote melee while the donor transfers support. Ordinary escape preempts idle
+rendezvous; the final buffered-healer preference and rendezvous cannot both change
+a healer in one observation. No additional execution pass is introduced.
+
+The [four-melee preparation amendment](flag-raid-2026-10-28.md#four-melee-assault-preparation--inactive-correction-2026-11-06)
+lets idle quiet regrouping prepare all four melee for an unspent optional assault
+while income is behind. It reuses the five-member assembly field, preserving
+the original attack admission and clock; ordinary quartets keep their old rules.
+The [remote assembly amendment](flag-raid-2026-10-28.md#remote-melee-assembly-route--inactive-correction-2026-11-08)
+uses a complete, cell-budgeted route when only the fourth melee remains outside
+support. The same helper owns the search; existing assault assembly stays unchanged.
+The [quiet forward preparation amendment](flag-raid-2026-10-28.md#quiet-preparation-before-distant-assault--inactive-correction-2026-11-08)
+returns a transient selected cohort/flag request for distant assembled forces.
+Only idle regroup may stage it through `planQuietAssaultStage` in the same field
+module; no assault attempt or clock exists until observed close-range admission.
+
+`flag-raid-contest.js` also owns [quiet ranged defense](flag-raid-2026-10-28.md#quiet-ranged-defense--inactive-correction-2026-11-05).
+An established ordinary ranged defense may issue only four holds against distant
+unfavorable reserve strength while every member remains outside the army danger
+buffer. It uses the existing defense clock and movement owner; contact admission,
+fresh recruitment, mixed/melee behavior and disabled raid gates are unchanged.
+The [healthy-neighbor amendment](flag-raid-2026-10-28.md#healthy-neighbors-during-quiet-defense--inactive-correction-2026-11-06)
+allows nearby outside weapons only at full health, with MOVE, zero fatigue and
+the same margin8 buffer; they receive no membership or contest movement.
+
+`flag-raid-contest.js` also owns [income-critical melee flag retention](flag-raid-2026-10-28.md#income-critical-melee-flag-retention--inactive-correction-2026-11-05).
+After the original defense expires, an occupied local melee defense may retain
+four holds for one observation at a time under explicit safety/income checks.
+Private `retainedAt` binds the observation; public `budget:retention` distinguishes
+it from the fixed travel/defense clocks. Existing raid/local-group gates stay off.
+
+[Supported melee approach](flag-raid-2026-10-28.md#supported-melee-approach--inactive-correction-2026-11-05)
+extends the existing `group-travel-detour.js` field for an already admitted
+localMelee contest. `flag-raid-contest.js` supplies its assessed isolated guard;
+no helper may select or authorize that opponent independently. A healer route
+and small support-constrained gather fields prepare one movement map, leaving
+existing admission, clocks, contact actions and executor ownership unchanged.
+
+[Quiet melee regrouping](flag-raid-2026-10-28.md#quiet-melee-regrouping--inactive-correction-2026-11-05)
+uses the existing local-group gate in `flag-raid.js` only after fresh contest
+rejection and no other movement proposal or ordinary army field. It selects one
+healthy healer/three-melee cohort and calls the extracted `planQuietAssembly`
+entry in `group-travel-detour.js`. The shared field geometry stays identical for
+existing contest callers. Regrouping introduces no membership, route cache,
+contest clock or movement pass; it prepares observed support for later admission.
+
 `flag-raid-contest.js` owns the [inactive local mixed-group fallback](flag-raid-2026-10-28.md#local-supported-mixed-quartet--inactive-integration-2026-11-01).
 The existing loop passes default-off `raidLocalGroupExperiment` through flag raid;
 it requires the raid and group-detour options. Only after original group selection
@@ -11,7 +217,34 @@ The [clock amendment](flag-raid-2026-10-28.md#mixed-recovery-when-the-third-gun-
 also permits a local quartet when even the nearest third gun within 24 cannot
 assemble and reach the quiet objective under 48. Remote ownership keeps marked
 quartets travelling until observed local arrival begins defense.
+The [quiet owned-target correction](flag-raid-2026-10-28.md#quiet-owned-target-arrival--inactive-correction-2026-11-04)
+also keeps ordinary detour groups travelling until local arrival when no armed
+flag guard is present; original guarded-target contact behavior is preserved.
 The option is false and public live evidence qualification remains incomplete.
+
+As a final fallback under the same options,
+[local melee recovery](flag-raid-2026-10-28.md#local-melee-recovery--inactive-integration-2026-11-04)
+may select a healthy supported healer/three-melee quartet against one isolated
+melee flag guard. Optional `localMelee:true` identifies this role layout in
+contest or [distant staging](flag-raid-2026-10-28.md#distant-melee-staging--inactive-correction-2026-11-05).
+Distant staging follows all nearby choices and retains the quiet buffer until
+observed combat admission on the original clock. Its [passage correction](flag-raid-2026-10-28.md#melee-staging-passage--inactive-correction-2026-11-05)
+routes one weapon ahead, the healer toward that observed leader, and two followers
+behind the healer, using the existing fields and independent support proof. It reuses the same support, movement, withdrawal and fixed clocks;
+ordinary ranged and quiet mixed choices keep priority and their strength model.
+If its closest staging waypoint is disconnected, the [reachable-waypoint fallback](flag-raid-2026-10-28.md#reachable-staging-waypoint--inactive-correction-2026-11-05)
+reuses the classified field to select a vacant reachable point strictly beyond
+every current member's geometric progress. Existing field/work bounds remain.
+No stable squad membership or additional movement pass is introduced.
+An admitted quartet also retains contact focus on its isolated nominal melee
+guard after all enemy ATTACK parts are destroyed; disarmament does not clear
+the occupied flag or start defense. Fresh admission still requires an armed guard.
+When that sole assessed melee opponent leaves the six-cell guard area, an
+[admitted contest continues toward the flag](flag-raid-2026-10-28.md#departing-melee-guard--inactive-correction-2026-11-05)
+on its original clock; fresh admission and staging retain their guard leash.
+If no higher-value melee choice survives, the same gates also permit an
+[enemy-owned guarded three-point flag](flag-raid-2026-10-28.md#guarded-three-point-melee-recovery--inactive-correction-2026-11-05).
+Both tiers share the assessment cap; no extra movement or route query is added.
 
 `src/strategy/melee-travel-passage.js` owns the [inactive shared melee passage](flag-raid-2026-10-28.md#shared-melee-passage--inactive-integration-2026-10-30).
 Flag raid admits at most one existing quiet healer/melee formation per observation
@@ -157,6 +390,15 @@ The current tick flow is:
 
 The game-state log is an observation before this tick's actions, not a report of their results. Membership evidence describes the bookkeeping state after its production update; it is not formation or squad-behavior evidence. M2 membership-only, M3 action, and current version-2 CPU-covering closures remain distinguishable. M3 decisions include explicit holds and no-actions; attempts record the original method, argument coordinates, and direct numeric return or `null` when no numeric value was returned. `OK` proves scheduling, not displacement, damage, or healing, and a missing attempt remains unknown. A CPU sample is elapsed wall time through its call; its own emission and the closure follow it, so derived headroom is not guaranteed final headroom or differential logging overhead. The allocation diagnostic describes a planner decision and fallback objective, not an issued `moveTo`, successful movement, capture, or benefit. Escort assignment/release diagnostics describe planner transitions. Health changes across ticks do not by themselves prove action causality. Logging does not change action order.
 
+[`friendly-flag-defense.js`](../../src/tactics/friendly-flag-defense.js) can hold an ordinary,
+healthy, mobile pure healer beside its occupied friendly fallback flag. The
+occupant must have a functioning ranged weapon and intend to stay. Two healthy armed allies must cover the flag
+and remain within healing range of the held position for every modeled one-step
+outcome of their existing commands. Enemy proximity, a prioritized movement
+owner, or a known claim on the healer's cell leaves the original command in
+place. The pass rechecks the occupant and coverage each tick. It preserves
+existing handoff orders and makes no new guard moves or objective assignments.
+
 `src/tactics/combat-approach-support.js` owns the separate default-off
 [prepared-approach gate](opening-frontline-support-2026-10-15.md#inactive-prepared-approach-support-gate--2026-10-27).
 When enabled, the executor prepares ordinary plans once in original order and
@@ -169,6 +411,17 @@ conservative adjacent-cell envelope; generated progress is not a live benefit.
 `src/tactics/body.js` checks for functioning body parts (`hits > 0`). `src/tactics/targets.js` chooses the nearest eligible target, breaking equal-range ties by ID and then observation order. Movement considers enemies within five tiles; this keeps combat positioning local while preserving the flag objective when enemies are farther away. The local healing candidate counts functioning HEAL parts and ranks living injured owned targets (including self once) within range 3 by `min(HP deficit, nominal capacity)`, then shortest range and lexicographic ID. Capacity is 12 per functioning HEAL at range 0–1 (`heal`) or 4 at range 2–3 (`rangedHeal`); self has no unconditional priority. This stateless selector does not reserve healing or predict engine effects. See the [policy and offline evidence](healing-capacity-selection-2026-10-10.md); the historical baseline instead used self-first/nearest-ally selection. Available healing takes priority over conflicting attacks: `heal` can accompany `rangedAttack`, but not `attack`; `rangedHeal` excludes both attacks. Without healing, adjacent creeps with both attack parts can use both attacks. Tactical actions are chosen after movement commands, using current observed positions rather than predicted positions.
 
 The bot maintains per-creep combat-target IDs and a one-tick boundary-grace counter. Normal injured-ally support is recomputed from current positions each tick; the activated escort experiment can additionally retain one healer/melee pair for at most 12 ticks. The disabled `src/squads/pair.js` experiment uses stable membership to coordinate one combat leader and healer for at most 24 ticks, with a three-tick failed-progress limit. It does not change healing, attacks, or objectives, and does not implement formations, retreat, or overlays. See [pair eligibility, precedence, and recovery](squad-pair-experiment-2026-10-02.md). Further modules belong under the requested `src/` folders only when the corresponding behavior is introduced.
+
+### Closed first-loss review
+
+The command-44 melee movement proposal was evaluated offline and remains
+unimplemented. The retained heal-part protection trial builds contain a
+separate experimental healing selector with `healPartProtectionEnabled = false`
+by default. The experiment is parked. In the enabled pilot, all 248 accepted
+heals kept their original targets, leaving native redirect execution and its
+effects unverified. The review closed without a follow-up experiment.
+[Decision and evidence](../decisions/0003-replay-informed-strategy-proposals.md#first-loss-review-amendment--2026-11-30),
+[tick flow](../diagrams/tick-flow.puml)
 
 ### Isolated squad-membership bookkeeping
 
@@ -184,7 +437,7 @@ When disabled, no secondary planning, route searches or snapshot fields occur.
 
 Initial body types classify pure melee, ranged, healer, scouts with MOVE but no action parts, mixed, and unclassifiable members; TOUGH is passive. Functioning parts are checked separately on updates. Eligible pure healers are sorted by ID; each greedily takes up to three nearest still-unassigned capable melee/ranged creeps by Chebyshev distance, then ID. Groups receive stable IDs; scouts, mixed/unclassifiable creeps, and excess combatants remain explicit unassigned members. This is a deterministic grouping rule, not a formation or a claim of optimal composition.
 
-Membership and initial roles do not reshuffle on injury, fatigue, absence, or part loss. A missing member retains its slot; a returned member resumes it. Only an observed owned creep with `hits <= 0` or `exists === false` is tombstoned—absence alone is not death. Tombstones never reactivate within that match, and no slot is automatically filled. Functioning MOVE plus the original role's action part determines current capability; only capable assigned members are marked participating. Fatigue separately controls immediate mobility, and restored parts reactivate the original slot. Unexpected later IDs are explicitly unassigned. These rules are tested with the recorded 14-member starting composition from replay `6abad54f694bbd0e4ecb70df`. The separate enabled pair screen supports only opening following and lifetime release; sustained squad behavior and strategic benefit remain unverified.
+Membership and initial roles do not reshuffle on injury, fatigue, absence, or part loss. A missing member retains its slot; a returned member resumes it. Only an observed owned creep with `hits <= 0` or `exists === false` is tombstoned—absence alone is not death. Tombstones never reactivate within that match, and no slot is automatically filled. Functioning MOVE plus the original role's action part determines current capability; only capable assigned members are marked participating. Fatigue separately controls immediate mobility, and restored parts reactivate the original slot. Unexpected later IDs are explicitly unassigned. These rules are tested with the recorded 14-member starting composition from replay `replay-ref-098`. The separate enabled pair screen supports only opening following and lifetime release; sustained squad behavior and strategic benefit remain unverified.
 
 Movement ranks targets by linear distance, not terrain route cost. `moveTo` performs navigation and can fail to make progress because of fatigue, missing MOVE parts, obstacles, or congestion. Mixed-weapon closing, competing injured allies, healer exposure, and approach/fallback switching after the one-tick grace are tradeoffs of this policy. The [combat-positioning validation](combat-positioning-validation.md) records map-linked evidence, local checks, and live-runtime limitations.
 
@@ -208,7 +461,15 @@ at most2 native queries/maxOps1000, bounded fresh matrices and observed scout-ro
 progress, plus one per-tick graph field bounded at10,000 cells/80,000 edges. Shared
 terrain reads are at most10,000; no formation or survival guarantee. Other profiles/defaults are unchanged.
 
+`tools/neutral-cohort-body-work.js` derives only the neutral helper’s outsider work from source-bound compact observations. It has no runtime imports or I/O, rejects unobservable body prefixes, and always reports native acceptance false; full collector/window qualification is separate.
+
 ## Explicit transport and local replay imports
+
+`tools/qualify-opening-cohort.js` batches the two generated cohort test files and
+existing build/syntax check list, with bounded logs, timing, exact-binding receipt reuse and
+one local checkpoint. It has no runtime import or native-controller operation;
+the [local cadence](arena-evaluation-workflow.md#local-development-cadence) keeps
+native authorization and competitive acceptance separate.
 
 `tools/arena-evaluation.js` owns finite foreground evaluation state, session
 budgets, cooperating-client ownership and baseline restoration.

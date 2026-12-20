@@ -29,9 +29,27 @@ before selecting compatible combat actions: `heal` permits ranged attack but
 excludes melee; `rangedHeal` excludes both. Mixed-body attack neutrality is not
 claimed outside the recorded fixture.
 
+### Ordinary same-tick allocation
+
+The executor can defer one pure healer when an injured non-healer already has
+enough stationary support and a different injured non-healer has no planned
+heal. Its original recipient needs coverage for the whole observed deficit
+plus the sum of incoming weapon capacity, including one possible enemy step.
+A recipient whose HP is at or below that bound keeps concentrated support.
+Only accepted numeric-zero heals provide coverage. If earlier heals fall short,
+the deferred healer makes its original attempt once.
+
+The allocator preserves the existing self-healing path and does not participate
+in the separate raid experiment. It considers actors and recipients that issued
+no movement command this tick, including when a movement return is unknown.
+The pure healer has no combat action to reorder. Useful HP, range, recipient
+ID and healer ID determine the choice. The complete observation limits work to
+three pure healers, fourteen allies and fourteen enemies. The pass reads no
+terrain, makes no movement choices and keeps no state between ticks.
+
 ## Historical input and regression
 
-Match `6abfdb69d1c856c9d27fd538`, own player1 (bushdoctor2008), opponent MBFishhh v14.
+Match `replay-ref-096`, own player1 (the local account), opponent MBFishhh v14.
 Verified historical source revision:
 `52dba8bb8216afad12615f1a2098a0dfba7733b3`.
 Historical build:
@@ -131,9 +149,9 @@ Status: evaluated, **reject this exact candidate for a live trial for now**.
 This is a policy experiment, not a selector defect or runtime change. The
 deployed ordering above remains unchanged. No deployment switch was changed.
 
-The [healing allocation audit](/Users/zoltanka/.local/share/pain-and-gain-evidence/healing-allocation-audit-20261016-QOEa2x/report.json)
+The healing allocation audit (local record)
 found all six healer decisions at ticks 44–45 of replay
-`6ad152e374ae4378a665afb2` correct, including healer 1's no-action at 45.
+`replay-ref-097` correct, including healer 1's no-action at 45.
 The experiment uses only retained snapshots, never the original responses or
 managed manifest. `tests/fixtures/healing-health-window44-45.json` retains the
 owned rosters, actual calls and audit expectations with source SHA-256 pins.
@@ -203,4 +221,4 @@ node --max-old-space-size=256 --test tests/unit/healing-health-experiment.test.j
   tests/unit/healing-capacity.test.js tests/unit/tactics.test.js
 ```
 
-[Comparison, focused output and preservation receipt](/Users/zoltanka/.local/share/pain-and-gain-evidence/healing-health-experiment-20261016-ZqN3zB/report.json).
+Comparison, focused output and preservation receipt (local record).

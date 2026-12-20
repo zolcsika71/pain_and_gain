@@ -51,8 +51,36 @@ Supplement these defaults with the repository's actual setup commands,
 architecture boundaries, data invariants, and required validation gates.
 Do not invent project facts or overwrite existing project instructions.
 
+## Development pace — Pain and Gain basic
+
+- Keep one strategic candidate in progress. Finish its discriminating evaluation
+  or record a precise blocker before opening another strategy branch. The current
+  candidate and next executable task live in `docs/project-status.md`.
+- Use two independent review gates: the complete experiment/source/evaluator and
+  selected checks before execution; actual results, integration and limitations
+  before retention. Batch routine local checks within that reviewed scope; do not
+  introduce a separate approval round for each command. Source/input/metric changes
+  require reassessing the scope. Native authorization gates remain separate.
+- Run the primary first. A failure stops that frozen candidate's qualification;
+  a distinct hypothesis needs new evidence and its own scope. Reuse unchanged
+  accepted coverage through exact bindings instead of rerunning broad suites.
+- Delegate non-overlapping implementation, strategy/safety and evaluation work when
+  useful and authorized. Keep integration and decisions with one coordinator;
+  do not make every agent review every routine step.
+- For the next five sessions, record observed time for investigation,
+  implementation, validation, review, match preparation and documentation in the
+  existing task packet. Mark unmeasured time as unknown. Track time from hypothesis
+  selection to a competitive decision; local test duration alone is not that KPI.
+- Keep status concise and put full receipts outside the repository. The
+  [local cohort batch](README.md#development) records validation timing and a checkpoint; it grants
+  no match, activation or competitive acceptance. Do not rebuild evaluation
+  infrastructure without a reproduced blocker.
+
 ## Task-based reading
 
+- For competitive milestone work, use the [competitive roadmap](docs/competitive-milestones.md)
+  and the latest applicable trial-worktree closeout to choose the next open step.
+  At handoff, record the result, evidence reference, and next decision in the roadmap.
 - Before planning, read the task constraints, this file and the
   [architecture router entry and matching row](docs/architecture/README.md#task-router),
   not the whole index. Follow required reading and conditional dependencies,
