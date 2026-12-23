@@ -355,10 +355,31 @@ have zero executions/current execution time and retain their original timing;
 changed bindings execute fresh checks, and invalid evidence fails closed. This is
 local command reuse, not independent review, native qualification or game authority.
 
-Fresh execution gives child commands a private scratch directory and checks
-available space before launching them. The budget is 128 MiB of expected scratch,
-32 MiB for closeout and a 2 GiB free-space floor. Scratch allocation is checked
-between stages rather than enforced as a filesystem quota. One output parent
+### Qualification storage admission
+
+For fresh execution, [the launcher](../../tools/qualify-opening-cohort.js)
+checks the output filesystem under the parent lock before scanning prior scratch
+and again immediately before scratch admission. The fixed estimate covers both concurrent
+test files together in 128 MiB of private scratch, two retained stage logs of
+up to 4 MiB each across both streams, and 32 MiB for receipt replacement,
+failure records and checkpoint closeout. No restore copy is made by this batch.
+The [capacity check](../../tools/qualification-storage.js) charges these allocations
+once on the same volume and adds **100,000,000,000 bytes** once. Equality passes.
+Review the scratch estimate if the workload or concurrency changes. Log estimates
+follow the stage count and capture limit. There is no override for the reserve.
+
+The check uses available blocks times block size from `statfs`. Existing retained
+bytes already reduce availability. An invalid estimate, unsafe total, measurement
+error or shortfall stops fresh execution. The failure message gives the directory
+and `available`, `required` and `missing` in bytes, using `unknown` when measurement
+fails. Check the named volume, access and concurrent writers before retrying.
+Successful measurements appear in `receipt.json` under `storage.admission`.
+Exact receipt reuse and recording a review launch no children. A reuse miss
+must pass fresh admission.
+
+This is a point-in-time check. Other writers, including separate output parents,
+can still consume space. Use one parent for related batches and avoid competing
+large runs on the same pool. Scratch is checked between stages. One output parent
 admits one execution at a time and retains up to eight pending or failed scratch
 directories within a 512 MiB allocation budget. An interrupted owner's lock
 blocks further attempts until reviewed.
@@ -368,6 +389,13 @@ receipt and verifies and syncs its logs before disposing of its private scratch.
 Failed and interrupted scratch stays available for diagnosis. Existing result
 paths and earlier receipts remain usable, and native and M2h retention rules
 continue to apply.
+
+Future policy targets include a provisional 30 GB permanent evidence budget,
+review at 10 GB of failure evidence, disposal of reproducible successful scratch
+after validation and required review, and deduplication only where original
+paths, identities, verification and recovery remain supported. These targets
+grant no historical deletion authority. The existing cohort review procedure
+and the separate M2h preservation requirements still apply.
 
 For the next five sessions record observed investigation, implementation,
 validation, review, match-preparation and documentation time in the existing task

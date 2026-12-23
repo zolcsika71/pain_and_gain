@@ -10,6 +10,7 @@ import {generateBuildId} from '../../tools/build-id.js';
 
 const tap='# tests 2\n# pass 2\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n';
 function fixture(t){
+    t.mock.method(fs,'statfsSync',()=>({bavail:200_000_000_000n,bsize:1n}));
     const base=fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(),'cohort-batch-'))),root=path.join(base,'repo');
     t.after(()=>fs.rmSync(base,{recursive:true,force:true}));
     for(const dir of ['src/debug','tools','tests/unit'])fs.mkdirSync(path.join(root,dir),{recursive:true});
@@ -173,6 +174,70 @@ test('admission rejects low space before executing any child',async t=>{
     assert.equal(r.status,'failed');
     assert.match(r.failure,/Insufficient space/);
     assert.equal(f.calls.length,0);
+});
+
+test('cohort reserve admits the exact combined peak and refuses one byte less',async t=>{
+    const f=fixture(t),required=100_000_000_000+(128+2*4+32)*1024**2;
+    let available=required-1;
+    t.mock.method(fs,'statfsSync',()=>({bavail:BigInt(available),bsize:1n}));
+    const denied=await runQualification(f.options());
+    assert.equal(f.calls.length,0);
+    assert.match(denied.failure,new RegExp(`available=${available} required=${required} missing=1`));
+    available=required;
+    const accepted=await runQualification(f.options());
+    assert.equal(accepted.status,'passed');
+    assert.equal(accepted.storage.admission.required,required);
+    assert.equal(f.calls.length,3);
+});
+
+test('cohort reserve rechecks after the retention scan before launching any child',async t=>{
+    const f=fixture(t),o=f.options();
+    let calls=0;
+    t.mock.method(fs,'statfsSync',directory=>{
+        assert(fs.existsSync(path.join(f.base,'.cohort-storage.lock')));
+        assert.equal(directory,o.output);
+        return {bavail:++calls===1?200_000_000_000n:100_000_000_000n,bsize:1n};
+    });
+    const r=await runQualification(o);
+    assert.equal(calls,2);
+    assert.equal(f.calls.length,0);
+    assert.equal(r.status,'failed');
+    assert.match(r.failure,/Insufficient space/);
+    assert(!fs.existsSync(path.join(o.output,'scratch')));
+    assert(!fs.existsSync(path.join(f.base,'.cohort-storage.lock')));
+});
+
+test('cohort reserve permits exact reuse but gates fresh commands on a reuse miss',async t=>{
+    const f=fixture(t),first=f.options();
+    assert.equal((await runQualification(first)).status,'passed');
+    const reuse=path.join(first.output,'receipt.json');
+    f.calls.length=0;
+    const probe=t.mock.method(fs,'statfsSync',()=>({bavail:1n,bsize:1n}));
+    const hit=await runQualification({...f.options(),reuse});
+    assert.equal(hit.status,'passed');
+    assert.equal(hit.mode,'reused');
+    assert.equal(probe.mock.callCount(),0);
+    fs.appendFileSync(path.join(f.root,'tools/check.js'),'// changed\n');
+    const miss=await runQualification({...f.options(),reuse});
+    assert.equal(miss.status,'failed');
+    assert.match(miss.failure,/Insufficient space/);
+    assert.equal(f.calls.length,0);
+});
+
+test('cohort reserve fails closed on unavailable or unreliable filesystem measurements',async t=>{
+    const f=fixture(t);
+    let observation;
+    t.mock.method(fs,'statfsSync',()=>{
+        if(!observation)throw Error('EIO');
+        return observation;
+    });
+    for(observation of [null,{}, {bavail:-1n,bsize:-1n},{bavail:1n,bsize:0n},
+        {bavail:Infinity,bsize:1},{bavail:'200000000000',bsize:1},{bavail:2n**63n,bsize:4096n}]){
+        const r=await runQualification(f.options());
+        assert.equal(r.status,'failed');
+        assert.match(r.failure,/available=unknown required=\d+ missing=unknown/);
+        assert.equal(f.calls.length,0);
+    }
 });
 
 test('interrupted scratch is preserved and new attempts stop at the retention cap',async t=>{

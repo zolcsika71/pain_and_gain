@@ -8,6 +8,7 @@ import {spawn,execFileSync} from 'node:child_process';
 import {createHash,randomUUID} from 'node:crypto';
 import {Worker,isMainThread,parentPort,workerData} from 'node:worker_threads';
 import net from 'node:net';
+import {freeFloorBytes,measureCapacity,qualificationCapacity} from './qualification-storage.js';
 import {createRun,validateRun,canonicalDirectory,writeJSON,manifest,verifyManifest,copyManifest,hashFile,durableParent,onEvidenceFailure,notifyStorage} from '../tests/fixtures/qualification-evidence.js';
 
 export const BASE='a14cac014b1c7ec7db50250699437917cb6d5036';
@@ -58,15 +59,30 @@ export function exportBase(run){
 export function diskInfo(directory){
  canonicalDirectory(directory);const device=execFileSync('df',['-P',directory],{encoding:'utf8'}).trim().split('\n').at(-1).split(/\s+/)[0];
  if(!/^\/dev\/disk[0-9]+s[0-9]+$/.test(device))throw Error('Unrecognized local filesystem');
- const plist=execFileSync('diskutil',['info','-plist',device]);return JSON.parse(execFileSync('plutil',['-convert','json','-o','-','-'],{input:plist,encoding:'utf8'}));
+ const plist=execFileSync('diskutil',['info','-plist',device]);
+ const info=JSON.parse(execFileSync('plutil',['-convert','json','-o','-','-'],{input:plist,encoding:'utf8'}));
+ assert.equal(info.DeviceIdentifier,path.basename(device),'APFS volume identity changed');
+ return info;
 }
-function reservationGiB(value,label){assert.ok(typeof value==='number'&&Number.isFinite(value)&&value>=0&&Number.isFinite(value*2**30),'Invalid capacity reservation: '+label);return value;}
+function reservationGiB(value,label){assert.ok(typeof value==='number'&&value>=0&&Number.isSafeInteger(Math.ceil(value*2**30)),'Invalid capacity reservation: '+label);return value;}
 export function capacityReservations(config){
  assert.ok(config&&typeof config==='object'&&!Array.isArray(config),'Invalid capacity configuration');
  const value=name=>Object.hasOwn(config,name)?reservationGiB(config[name],name):0;
  return{localGiB:Math.max(value('localGiB'),capacity.localRestoreGiB),backupGiB:Math.max(value('backupGiB'),capacity.backupGiB)};
 }
-export function checkCapacity(directory,GiB){reservationGiB(GiB,'GiB');const stat=fs.statfsSync(directory),available=stat.bavail*stat.bsize;if(available<GiB*2**30)throw Error('Insufficient capacity');return{directory,available,required:GiB*2**30,at:new Date().toISOString()};}
+export function checkCapacity(directory,GiB){
+ return measureCapacity(directory,Math.ceil(reservationGiB(GiB,'GiB')*2**30));
+}
+
+// independentBackup has already excluded a shared APFS pool. The attempt
+// includes fixtures, concurrent transients, output and the shutdown reserve.
+export function measureM2hCapacity(backup,reservations,{policy,closeout,verification,backupMetadata}){
+ const attempt=policy.attemptBytes;
+ const local=qualificationCapacity(durableParent,{attempt,closeout,restore:attempt+closeout,verification},
+  Math.ceil(reservations.localGiB*2**30),Math.max(freeFloorBytes,policy.lowWaterBytes+1));
+ const independent=qualificationCapacity(backup,{attempt,closeout,backupMetadata},Math.ceil(reservations.backupGiB*2**30));
+ return {local,independent};
+}
 export function allocatedUsage(root){
  canonicalDirectory(root);const first=fs.lstatSync(root);let bytes=first.size,allocated=first.blocks*512;const identities=new Set([`${first.dev}:${first.ino}`]);
  function walk(dir){let names;try{names=fs.readdirSync(dir);}catch(e){if(e.code==='ENOENT')return;throw e;}for(const n of names){const p=path.join(dir,n);let s;try{s=fs.lstatSync(p);}catch(e){if(e.code==='ENOENT')continue;throw e;}const id=`${s.dev}:${s.ino}`;if(!identities.has(id)){identities.add(id);bytes+=s.size;allocated+=s.blocks*512;}if(s.isDirectory())walk(p);}}walk(root);return{root,bytes,allocated,at:new Date().toISOString()};
@@ -94,6 +110,9 @@ export function storageObservation(policy,value){
  return null;
 }
 export function validateStorageReview(config,identity){
+ return reviewedStorage(config,identity).policy;
+}
+function reviewedStorage(config,identity){
  const policy=storagePolicy(config.storagePolicy);
  const record=ref=>{
   assert.ok(ref&&typeof ref.path==='string'&&ref.path.startsWith(durableParent+path.sep)&&/^[a-f0-9]{64}$/.test(ref.sha256),'Reviewed numerical storage policy requires a hashed evidence reference');
@@ -105,13 +124,14 @@ export function validateStorageReview(config,identity){
  assert.ok(typeof review.reviewer==='string'&&review.reviewer.trim()&&Number.isFinite(Date.parse(review.reviewedAt))&&review.status==='approved','Independent numerical approval required');
  const sizing=record(review.sizingEvidence);bound(sizing,'qualification-storage-sizing');
  assert.ok(sizing.payloadBytes===capacity.payloadGiB*2**30,'Prescribed payload accounting required');
- for(const name of ['fixtures','evidence','transient','shutdownReserve','output']){
+ for(const name of ['fixtures','evidence','transient','shutdownReserve','output','closeout','verification','backupMetadata']){
   const item=sizing.bounds?.[name];assert.ok(item&&Number.isSafeInteger(item.bytes)&&item.bytes>0&&typeof item.justification==='string'&&item.justification.trim()&&Array.isArray(item.evidence)&&item.evidence.length,'Validated sizing bound required: '+name);
   for(const ref of item.evidence)bound(record(ref),'qualification-storage-measurement');
  }
  assert.ok(sizing.bounds.shutdownReserve.bytes<=policy.reserveBytes&&sizing.bounds.output.bytes<policy.outputBytes,'Policy does not cover reviewed reserve/output');
+ assert.ok(sizing.bounds.output.bytes<=sizing.bounds.evidence.bytes,'Reviewed evidence must include generated output');
  assert.ok(sizing.payloadBytes+sizing.bounds.fixtures.bytes+sizing.bounds.evidence.bytes+sizing.bounds.transient.bytes<policy.attemptBytes-policy.reserveBytes,'Policy does not cover reviewed attempt peak');
- return policy;
+ return {policy,closeout:sizing.bounds.closeout.bytes,verification:sizing.bounds.verification.bytes,backupMetadata:sizing.bounds.backupMetadata.bytes};
 }
 
 export async function createStorageGuard(run,value,{sample}={}){
@@ -211,8 +231,23 @@ export function validateStatic(identity){
 }
 export function independentBackup(source,backup){
  canonicalDirectory(source);canonicalDirectory(backup);if(fs.statSync(source).dev===fs.statSync(backup).dev)throw Error('Independent writable external backup required');
- const a=diskInfo(source),b=diskInfo(backup),stores=x=>(x.APFSPhysicalStores??[]).map(s=>s.APFSPhysicalStore);
- if(a.APFSContainerReference===b.APFSContainerReference||b.Internal!==false||b.Writable!==true||!stores(b).length||stores(b).some(s=>stores(a).includes(s)))throw Error('Independent writable external APFS backup required');
+ return validateBackupDisks(diskInfo(source),diskInfo(backup));
+}
+function backingDisks(disk){
+ const stores=disk.APFSPhysicalStores;
+ if(disk.FilesystemType!=='apfs'||typeof disk.APFSContainerReference!=='string'||!/^disk\d+$/.test(disk.APFSContainerReference)||!Array.isArray(stores)||!stores.length)
+  throw Error('Cannot establish independent APFS capacity pools');
+ return stores.map(store=>{
+  // Separate APFS partitions of one backing disk share its failure domain.
+  const id=store?.APFSPhysicalStore;
+  const match=typeof id==='string'&&/^(disk\d+)(?:s\d+)*$/.exec(id);
+  if(!match)throw Error('Cannot identify APFS backing disk');
+  return match[1];
+ });
+}
+export function validateBackupDisks(a,b){
+ const source=backingDisks(a),backup=backingDisks(b);
+ if(a.APFSContainerReference===b.APFSContainerReference||b.Internal!==false||b.Writable!==true||backup.some(id=>source.includes(id)))throw Error('Independent writable external APFS backup required');
  return{source:a,backup:b};
 }
 export function createBackup(run,parent){
@@ -703,20 +738,21 @@ export async function execute(config){
  assert.equal(producerBlockers.length,0,'Required producer corrections pending: '+producerBlockers.join('; '));
  const reservations=capacityReservations(config); // Reject malformed overrides before source/disk access.
  const identity=sourceIdentity();assert.equal(config.candidateDigest,identity.digest,'Settled candidate differs');
- const policy=validateStorageReview(config,identity);
+ const storage=reviewedStorage(config,identity),{policy}=storage;
  const runtime={node:process.version,sqlite:process.versions.sqlite??null,platform:process.platform,arch:process.arch};assert.deepEqual(config.runtime,runtime,'Runtime departure requires review');
  assert.equal(execFileSync('node',['--version'],{encoding:'utf8'}).trim(),process.version,'PATH node differs from runner');
  assert.equal(config.examplesReview?.candidateDigest,identity.digest,'Source-bound documentation/example review required');assert.equal(config.examplesReview?.passed,true);
  const backup=config.backupParent;if(!backup)throw Error('No independent backup destination established');
  const disks=independentBackup(durableParent,backup),local=diskInfo(durableParent);assert.equal(local.FilesystemType,'apfs');assert.equal(local.Writable,true);
  const proof=JSON.parse(fs.readFileSync(config.backupProof));assert.equal(proof.verified,true);assert.equal(proof.backupParent,backup);assert.equal(proof.backupDevice,disks.backup.DeviceIdentifier);assert.ok(proof.restoration?.verified);assert.equal(path.dirname(proof.backupDestination),backup);assert.equal(path.dirname(proof.restoration.target),durableParent);validateRun(proof.source);verifyManifest(path.join(proof.backupDestination,'tree'),proof.manifest);verifyManifest(proof.restoration.target,proof.manifest);
- checkCapacity(durableParent,reservations.localGiB);checkCapacity(backup,reservations.backupGiB);
+ measureM2hCapacity(backup,reservations,storage);
  const run=createRun('qualification'),controller=new AbortController(),cancel=()=>controller.abort();process.once('SIGINT',cancel);process.once('SIGTERM',cancel);
  const results=[];let failure=null,guard,destination;
  try{
+  const admission=measureM2hCapacity(backup,reservations,storage);
   guard=await createStorageGuard(run,policy);
   const before=protectedState(),source=copySources(run,identity),base=exportBase(run);destination=createBackup(run,backup);
-  writeJSON(path.join(run,'receipts','started.json'),{status:'started',identity:identity.digest,before,capacity,config,disks,runtime,versions:process.versions,cpus:os.availableParallelism(),executables:['node','npm'].map(name=>{const executable=fs.realpathSync(execFileSync('which',[name],{encoding:'utf8'}).trim());return{name,path:executable,sha256:hashFile(executable)};}),environment:Object.fromEntries(['LANG','LC_ALL','LC_CTYPE','TZ','NODE_OPTIONS'].map(k=>[k,process.env[k]??null])),historicalRetentionLoss:true,consolidatedM2hEntrypoint:true,retentionOverheadCharged:true});appendBackup(run,destination,'started');
+  writeJSON(path.join(run,'receipts','started.json'),{status:'started',identity:identity.digest,before,capacity,admission,config,disks,runtime,versions:process.versions,cpus:os.availableParallelism(),executables:['node','npm'].map(name=>{const executable=fs.realpathSync(execFileSync('which',[name],{encoding:'utf8'}).trim());return{name,path:executable,sha256:hashFile(executable)};}),environment:Object.fromEntries(['LANG','LC_ALL','LC_CTYPE','TZ','NODE_OPTIONS'].map(k=>[k,process.env[k]??null])),historicalRetentionLoss:true,consolidatedM2hEntrypoint:true,retentionOverheadCharged:true});appendBackup(run,destination,'started');
   results.push(...await runRegressions(run,source,base,'regression',controller.signal));
   for(const [label,command,...args]of stages){const available=checkCapacity(durableParent,20+capacity.attemptGiB);assert.deepEqual(sourceIdentity(),identity);const r=await runCommand(run,label,command,args,{cwd:repository,signal:controller.signal});results.push(r);assertComplete([r],[label]);if(label!=='check')validateTap(path.join(run,'logs',label+'.stdout'));validateCapturedOutput(run);assertQuiescent(run);writeJSON(path.join(run,'receipts',label+'.capacity.json'),{preflight:available,usage:allocatedUsage(run),backup:checkCapacity(backup,20)});appendBackup(run,destination,label);}
   const cli=await runCommand(run,'v2-cli',process.execPath,[path.join(source,'tests/fixtures/replay-score-retirement-v2-cli.js'),run],{cwd:source,signal:controller.signal});results.push(cli);assertComplete([cli],['v2-cli']);validateCapturedOutput(run);validatePredecessorEvidence(run);validateResourceEvidence(run);assert.deepEqual(sourceIdentity(),identity);assert.deepEqual(protectedState(),before);

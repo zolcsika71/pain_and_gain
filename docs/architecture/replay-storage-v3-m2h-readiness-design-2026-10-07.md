@@ -1490,9 +1490,34 @@ budgeted; no per-stage restore or cumulative stage copies are created. A failed
 copy is retained and blocks acceptance, never overwritten/repaired automatically.
 
 The source-derived 62.109375 GiB payload and provisional 96.109375 / 116.109375 /
-212.21875 GiB reservations above are unchanged. Execution currently selects the
-local-restoration option (minimum 212.21875 GiB locally), plus at least
-116.109375 GiB on independent backup. Closed-stage allocation observations and
+212.21875 GiB reservations above remain lower bounds. The launcher now checks
+both independent pools after backup proof verification and again just before
+starting the storage monitor. The second decision goes into `receipts/started.json`
+under `admission`. An early failure reports the affected directory and available,
+required and missing bytes, with unknown values for unreliable measurements.
+
+The source-bound sizing record must also include positive safe integer byte
+bounds for `closeout` (C, extra source-tree writes after monitoring),
+`verification` (V, additional local restore and verification overhead) and
+`backupMetadata` (M, independent manifests and destination overhead). Each
+needs the same justification and hashed measurement evidence as the earlier
+bounds. Old five-bound reviews cannot admit a new run. Use the reviewed
+`attemptBytes` ceiling A once for all simultaneous payloads, fixtures, evidence,
+transients and shutdown allowance. Evidence must cover generated output.
+Include allocation rounding and any additional concurrent demand in the review.
+
+- Local demand is `2 × (A + C) + V`, including one isolated restore.
+- Independent demand is `A + C + M` for one evolving backup tree.
+- Add 100,000,000,000 bytes to each pool, using the larger of that reserve and
+  `lowWaterBytes + 1` locally. Require at least the existing total minimums of
+  212.21875 GiB local and 116.109375 GiB independent, or higher `localGiB` and
+  `backupGiB` overrides rounded up to whole bytes. Shared or unidentified
+  backup pools fail the independent-backup requirement. Separate partitions
+  on the same backing disk also fail, even with different APFS containers.
+
+Capacity measurements reserve no physical blocks. The calculation assumes
+an isolated attempt. It cannot bound unrelated writers or monitor overshoot.
+Closed-stage allocation observations and
 fresh free-space checks are recorded outside resource clocks; no clone or
 compression savings are assumed. The 32/2 GiB allowances are **unvalidated**,
 not established bounds. Config approval alone is not evidence of their adequacy.

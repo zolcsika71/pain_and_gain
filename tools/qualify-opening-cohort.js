@@ -6,6 +6,7 @@ import {createHash} from 'node:crypto';
 import {spawn,ChildProcess} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {verifyBuildId} from './build-id.js';
+import {freeFloorBytes,qualificationCapacity} from './qualification-storage.js';
 
 const repository=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const kind='pain-gain-cohort-local-qualification';
@@ -13,7 +14,7 @@ const tests=['tests/unit/opening-melee-cohort.test.js','tests/unit/opening-melee
 const hash=value=>createHash('sha256').update(value).digest('hex');
 const inside=(root,file)=>file===root||file.startsWith(root+path.sep);
 const MiB=1024**2;
-const peakBytes=128*MiB,closeoutBytes=32*MiB,freeFloorBytes=2048*MiB;
+const peakBytes=128*MiB,closeoutBytes=32*MiB,stageLogBytes=4*MiB;
 const retainedBytes=512*MiB,retainedRuns=8;
 const storageMarker='cohort-scratch.json';
 
@@ -86,11 +87,9 @@ function scratchBytes({scratch,device}){
     return visit(scratch);
 }
 
-function admitScratch(output){
+function admitScratch(output,allocations){
     const parent=path.dirname(output);
-    const disk=fs.statfsSync(parent,{bigint:true});
-    if(disk.bavail*disk.bsize<BigInt(peakBytes+closeoutBytes+freeFloorBytes))
-        throw Error('Insufficient space for cohort scratch, closeout and free-space floor');
+    qualificationCapacity(output,allocations);
     let bytes=0,runs=0;
     for(const entry of fs.readdirSync(parent,{withFileTypes:true})){
         if(!entry.isDirectory())continue;
@@ -101,11 +100,12 @@ function admitScratch(output){
     }
     if(runs>=retainedRuns||bytes+peakBytes>retainedBytes)
         throw Error('Cohort scratch retention cap reached; review retained runs before retrying');
+    const admission=qualificationCapacity(output,allocations);
     const scratch=path.join(output,'scratch');
     fs.mkdirSync(scratch,{mode:0o700});
     const st=fs.lstatSync(scratch);
     durableRecord(path.join(output,storageMarker),{kind,output,device:st.dev,inode:st.ino});
-    return {scratch,device:st.dev};
+    return {scratch,device:st.dev,admission};
 }
 
 export function recordScratchReview(output,approval){
@@ -327,7 +327,7 @@ function runCommand(item,root,env,execute,timeout,maxBuffer,signal){
 }
 
 async function runStage(command,root,env,execute,stageTimeoutMs,signal){
-    const started=performance.now(),limit=4*1024*1024,out={stdout:Buffer.alloc(0),stderr:Buffer.alloc(0),status:0,signal:null,error:null,quiescent:true,processes:[]};
+    const started=performance.now(),limit=stageLogBytes,out={stdout:Buffer.alloc(0),stderr:Buffer.alloc(0),status:0,signal:null,error:null,quiescent:true,processes:[]};
     let bytes=0;
     for(const item of command){
         const remaining=stageTimeoutMs-(performance.now()-started);
@@ -366,10 +366,12 @@ export async function runQualification({root=repository,output,reuse=null,
             if(!cached)receipt.reuseMiss='source, tools, tests or environment changed';}
         if(cached)receipt.mode='reused';
         const runCommands=async(retainLock=()=>{})=>{
-          const scratch=cached?null:admitScratch(output);
+          // Both concurrent test files share the scratch cap. All stage logs survive.
+          const allocations={scratch:peakBytes,logs:commands.length*stageLogBytes,closeout:closeoutBytes};
+          const scratch=cached?null:admitScratch(output,allocations);
           const runEnv=scratch?{...childEnv,TMPDIR:scratch.scratch,TMP:scratch.scratch,TEMP:scratch.scratch}:childEnv;
           if(scratch){
-              receipt.storage={scratch:'scratch',expectedPeakBytes:peakBytes,closeoutBytes,freeFloorBytes};
+              receipt.storage={scratch:'scratch',expectedPeakBytes:peakBytes,closeoutBytes,freeFloorBytes,admission:scratch.admission};
               save();
           }
           for(let i=0;i<commands.length;i++){

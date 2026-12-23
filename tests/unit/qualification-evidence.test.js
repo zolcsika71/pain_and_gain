@@ -53,12 +53,19 @@ test('storage reviews require accessible qualification-purpose source-bound sizi
  const base={version:1,synthetic:false,validated:true,candidateDigest:identity.digest,policyDigest};let i=0;
  const ref=value=>{const file=path.join(run,'inventories',`review-control-${++i}.json`);writeJSON(file,value);return{path:file,sha256:createHash('sha256').update(fs.readFileSync(file)).digest('hex')};};
  const measurement=ref({...base,purpose:'qualification-storage-measurement',note:'Parser-only synthetic identity. No numerical qualification approval.'});
- const bounds=Object.fromEntries(['fixtures','evidence','transient','shutdownReserve','output'].map(n=>[n,{bytes:1,justification:'Parser control only',evidence:[measurement]}]));
+ const bounds=Object.fromEntries(['fixtures','evidence','transient','shutdownReserve','output','closeout','verification','backupMetadata'].map(n=>[n,{bytes:1,justification:'Parser control only',evidence:[measurement]}]));
+ bounds.evidence.bytes=outputBoundaryBytes-2;
  const sizing={...base,purpose:'qualification-storage-sizing',payloadBytes:62.109375*2**30,bounds};
  const review={...base,purpose:'qualification-storage-policy-review',reviewer:'parser control',reviewedAt:'2026-10-08T00:00:00Z',status:'approved',sizingEvidence:ref(sizing)};
  const check=r=>validateStorageReview({storagePolicy:policy,storagePolicyReview:ref(r)},identity);
  assert.deepEqual(check(review),policy);
+ for(const name of ['closeout','verification','backupMetadata']){
+  const incomplete={...bounds};delete incomplete[name];
+  assert.throws(()=>check({...review,sizingEvidence:ref({...sizing,bounds:incomplete})}),/Validated sizing bound required/);
+ }
  const withOutput=bytes=>({...review,sizingEvidence:ref({...sizing,bounds:{...bounds,output:{...bounds.output,bytes}}})});
+ assert.throws(()=>check(withOutput(outputBoundaryBytes-1)),/evidence must include generated output/);
+ bounds.evidence.bytes=outputBoundaryBytes;
  assert.deepEqual(check(withOutput(outputBoundaryBytes-1)),policy);
  for(const bytes of [outputBoundaryBytes,outputBoundaryBytes+1])assert.throws(()=>check(withOutput(bytes)),/Policy does not cover reviewed reserve\/output/);
  for(const bytes of [undefined,null,'9',0,-1,1.5,NaN,Infinity,Number.MAX_SAFE_INTEGER+1])assert.throws(()=>check(withOutput(bytes)),/Validated sizing bound required: output/);
@@ -316,7 +323,7 @@ for(const field of ['localGiB','backupGiB'])test('capacity '+field+' rejects mal
  }finally{Object.assign(fs,native);}
  // Only a synthetic statfs stub is used: neither directory exists or is probed.
  try{
-  let available;fs.statfsSync=directory=>{assert.equal(directory,'synthetic-capacity');diskCalls++;return{bavail:available,bsize:1};};
+  let available;fs.statfsSync=directory=>{assert.equal(directory,'synthetic-capacity');diskCalls++;return{bavail:BigInt(available),bsize:1n};};
   for(const override of [0,minimum,minimum+1]){
    const required=capacityReservations({[field]:override})[field];available=required*2**30;
    assert.equal(checkCapacity('synthetic-capacity',required).required,available);

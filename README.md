@@ -91,6 +91,14 @@ times, `receipt.json` and `CHECKPOINT.md`. An intact passing receipt can skip ch
 commands when bindings match; source/environment changes run fresh checks, while
 failed or tampered evidence is refused. Existing outputs are never overwritten.
 Fresh execution puts child temporary files in the run's private `scratch/`.
+Before any child runs, the launcher requires **100,176,160,768 available bytes**
+on the output filesystem. This covers the 100 GB reserve, concurrent scratch,
+both stages' logs and closeout. The fixed batch supplies its own estimates.
+There is no command-line or environment override. A failed preflight records
+the available, required and missing bytes in `receipt.json`. Check the output
+volume and other writers before a new attempt. See the
+[storage calculation and limits](docs/architecture/arena-evaluation-workflow.md#qualification-storage-admission)
+and the [M2h reviewed estimates](docs/architecture/replay-storage-v3-m2h-readiness-design-2026-10-07.md#current-implementation-operation-and-blockers).
 Use one output parent for related batches so the retention cap applies across
 attempts. After recorded results have been independently reviewed, pass a
 review JSON containing `approved: true`, `receiptSha256` (the SHA-256 of the
