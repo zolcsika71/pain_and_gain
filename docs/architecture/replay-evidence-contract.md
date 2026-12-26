@@ -1215,7 +1215,7 @@ In addition to the common envelope, a decision contains:
 Each selected action has:
 
 - `actionId`: `<decisionId>#<zero-based action index>`;
-- `method`: `move`, `moveTo`, `heal`, `rangedHeal`, `attack`, or `rangedAttack`;
+- `method`: `move`, `moveTo`, `heal`, `rangedHeal`, `attack`, `rangedAttack`, or `rangedMassAttack`;
 - `target`: the non-null target identity and coordinates defined above.
 
 The inactive supported-contest integration adds `move` only in the movement
@@ -1228,6 +1228,15 @@ Both movement methods count toward the same one-command compatibility gate.
 Return0 means scheduled, never observed displacement; later snapshots supply
 that observation without causal attribution. Earlier method/target records,
 coverage order and tactical compatibility are unchanged.
+
+Historical combat diagnostics for `rangedMassAttack()` encode the actor's
+pre-action cell in the mandatory `target` field as `{kind:"position",id:null,x,y}`.
+This is the origin of a zero-argument call. There is no selected victim or
+argument list. Decision and attempt origins must agree and be in bounds.
+The [combat checks](replay-analysis.md#native-combat-frame-correlation) require
+an owned same-build actor at that origin with functioning ranged parts. The
+call consumes the ranged slot and conflicts with `rangedHeal`. This offline
+compatibility extension leaves the runtime record producer unchanged.
 
 `hold` means the selector intentionally chose not to move or act because its
 objective was already satisfied. `no-action` means there was no eligible or
@@ -1377,6 +1386,13 @@ record identity agree:
 
 - A contiguous sequence from zero through the coverage record, matching its
   counts, is diagnostically complete for that tick's instrumented paths.
+  The shared summarizer accepts at most 100,000 declared records per closure,
+  matching explicit retrieval. Covered records have sequences 0 through
+  99,999. Only the closure can use sequence 100,000. The summarizer compares
+  observed sequences directly and only expands legacy gap details within
+  a total budget of 100,000 expected
+  sequence entries per summary. Combat analysis additionally checks the
+  available distinct records and the 128-action limit before reconstruction.
 - Absence of `evidence-coverage`, a sequence gap, a count mismatch, a phase-order
   violation, or a missing or misordered selected-action attempt makes the
   affected evidence incomplete and therefore unknown. Existing snapshots remain
@@ -1423,6 +1439,17 @@ Example malformed recognized diagnostic (missing required `actorId`):
 
 The importer rejects the containing response as malformed and publishes none of
 its records. It reports the source entry and validation reason.
+
+Recognition uses the outer object's decoded property names and type values,
+including equivalent Unicode escapes, even when the remaining diagnostic JSON
+is malformed. Ordinary console prose may quote a diagnostic example after a
+text prefix. Nested examples and unknown future types remain ordinary entries.
+An explicit `replayId` must match the request before extraction, including
+on a `map-state` envelope whose map is retained separately.
+Every recognized record's tick must belong to the declared log chunk,
+including map, allocation and escort diagnostics outside the closure's counts.
+For a positive endpoint `e`, that interval is
+`100 * floor((e - 1) / 100) + 1` through `e`, inclusive.
 
 Example legacy behavior: an existing `game-state` line remains valid without
 new diagnostics. Membership, decisions, attempts, and diagnostic completeness
@@ -1483,8 +1510,9 @@ pure map-only response still establishes its association without creating a
 record. Missing closures, gaps, or absent game-state lines remain unknown.
 
 Unknown future diagnostic types remain ordinary `otherEntries` unless their
-type is reserved by a newer supported contract. Their presence does not make
-any declared closure scope complete. Existing `flag-allocation` and `healer-escort`
+type is reserved by a newer supported contract. They are excluded from
+diagnostic closure counts even when they include a `recordId`. Existing
+`flag-allocation` and `healer-escort`
 entries continue through their current compatibility path.
 
 ### Replay-score source retention
@@ -1496,6 +1524,18 @@ decompressed body of one explicitly supplied Arena game-metadata or replay-frame
 cache response. Its request-qualified source fingerprint, response-body hash,
 and complete-cache-entry hash remain distinct. `mapId` is an optional association
 and embedded build provenance is always null.
+
+For [combat correlation](replay-analysis.md#native-combat-frame-correlation),
+retain the original request URL and exact decoded response bytes with their
+independently recorded SHA-256. Explicit retrieval hashes the UTF-8 domain
+`explicit-match-http-v1-url-and-body-sha256`, URL and hexadecimal body SHA-256
+with NUL separators. Managed `scoreSourceFingerprint` hashes the domain
+`replay-score-source-v1`, the full `1/0/`-prefixed request key and the actual
+body bytes with NUL separators. Verify each binding against the same URL
+and bytes before using it. The fingerprints are not interchangeable. The
+managed log fingerprint is the decoded console body's SHA-256. JSONL has a
+separate digest and omits the diagnostic records. A pinned projection can
+support summary-only analysis without authenticating the omitted raw bytes.
 
 Layered transport, JSON, metadata, frame, UI, and item summaries preserve
 malformed, partial, unsupported, and unassessed states. A published raw body

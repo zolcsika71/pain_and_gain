@@ -50,7 +50,7 @@ function setup(t){
 }
 
 test('storage reservation includes every intermediate, final and atomic report copy',t=>{
-    const w=setup(t);w.addLog([1],{end:100});w.addLog([2],{end:200});
+    const w=setup(t);w.addLog([1],{end:100});w.addLog([2],{end:99});
     w.request.logs.forEach((d,i)=>d.maxBytes=1000+i);
     w.request.limits.artifactBytes=5000;
     const bound=reviewReader.estimateReviewStorage(w.request);
@@ -274,14 +274,14 @@ test('decoded source-byte changes reject and already-validated decoded artifacts
 });
 
 test('resume validates saved responses and avoids all repeated source reads',async t=>{
-    const w=setup(t);w.addLog([1,2],{end:100});w.addLog([3],{end:200});
+    const w=setup(t);w.addLog([1,2],{end:100});w.addLog([3],{end:99});
     await w.run();assert.equal(w.reads.length,2);const previous=w.observations();
     w.reads.length=0;const r=await w.run({withSource:()=>{throw Error('must not read source');}});
     assert.equal(r.reads.reused,2);assert.deepEqual(w.observations(),previous);
 });
 
 for(const boundary of ['after-response','after-receipt','after-extraction'])test(`interruption at ${boundary} resumes from bounded partial artifacts`,async t=>{
-    const w=setup(t);w.addLog([1,2],{end:100});w.addLog([3],{end:200});let stopped=false;
+    const w=setup(t);w.addLog([1,2],{end:100});w.addLog([3],{end:99});let stopped=false;
     await assert.rejects(w.run({fault:async phase=>{if(!stopped&&phase===boundary){stopped=true;throw new RetrievalError('interrupted');}}}),/interrupted/);
     assert.equal(w.report().reason,'interrupted');assert.equal(w.reads.length,1);
     if(boundary==='after-extraction'){
@@ -386,14 +386,14 @@ test('conflicting source provenance is not silently relabelled',async t=>{
 });
 
 test('caller chunk/tick limits, gaps and conflicting observations are explicit',async t=>{
-    const w=setup(t);w.addLog([1],{end:100});w.addLog([3],{end:200});w.request.limits.chunks=1;
+    const w=setup(t);w.addLog([1],{end:100});w.addLog([3],{end:99});w.request.limits.chunks=1;
     await assert.rejects(w.run(),/chunk-limit/);assert.equal(w.reads.length,0);
     const gap=setup(t);gap.addLog([1,3]);const r=await gap.run();assert.deepEqual(r.extraction.gaps,[2]);
     assert.equal(gap.observations().ticks[1].snapshots.length,0);
     const excess=setup(t);excess.request.limits.lastTick=301;assert.equal((await excess.run()).reason,'invalid-limits');
-    const conflict=setup(t);conflict.addLog([1]);const d=conflict.addLog([1],{end:200});
+    const conflict=setup(t);conflict.addLog([1]);const d=conflict.addLog([1],{end:99});
     const body={1:JSON.stringify({type:'game-state',tick:1,phase:'before-actions',buildId,creeps:[],flags:[]})};
-    const bytes=cacheFrame(body,{time:200});conflict.responses.set(d.key,bytes);d.sha256=sha256(bytes);
+    const bytes=cacheFrame(body,{time:99});conflict.responses.set(d.key,bytes);d.sha256=sha256(bytes);
     const rejected=await conflict.run();assert.equal(rejected.reason,'conflicting-observations');
     assert.deepEqual(rejected.extraction.conflicts,[1]);assert.equal(conflict.observations().ticks[0].snapshots.length,2);
 });
@@ -418,7 +418,7 @@ test('reduced decode bounds and source hashes fail closed while exact selected b
 });
 
 test('unstable/unavailable injected readers retain prior exact responses, not fictitious empty chunks',async t=>{
-    const w=setup(t);w.addLog([1],{end:100});w.addLog([2,3],{end:200});let calls=0;
+    const w=setup(t);w.addLog([1],{end:100});w.addLog([2,3],{end:99});let calls=0;
     await assert.rejects(w.run({withSource:async d=>{if(++calls===2)throw new RetrievalError('unstable-read');return w.withSource(d);}}),/unstable-read/);
     assert.equal(w.report().responses.length,1);assert.equal(w.report().reason,'unstable-read');
     const before=w.reads.length;await w.run();assert.equal(w.reads.length-before,1);
@@ -447,7 +447,7 @@ test('existing analyzer CLI routes explicit generated request and copied checkpo
 test('compact artifacts omitted or false keep exact existing pretty artifact bytes',async t=>{
     const values=[];
     for(const flag of [undefined,false]){
-        const w=setup(t);w.addLog([1],{end:100});w.addLog([2,3],{end:200});
+        const w=setup(t);w.addLog([1],{end:100});w.addLog([2,3],{end:99});
         if(flag!==undefined)w.request.limits.compactArtifacts=flag;
         assert.equal((await w.run()).status,'extracted');
         const artifacts=['partial-1.json','partial-2.json','observations.json'];
@@ -464,7 +464,7 @@ test('compact artifacts preserve all parsed fields and escaped original snapshot
     const expected=[],results=[];
     for(const compact of [false,true]){
         const w=setup(t);w.request.limits.compactArtifacts=compact;
-        for(const [end,ticks] of [[100,[1]],[200,[2,3]]]){
+        for(const [end,ticks] of [[100,[1]],[99,[2,3]]]){
             const body={};
             for(const tick of ticks){const row=log({tick,map:false}),lines=row[tick].split('\n');
                 const state=JSON.parse(lines[0]);state.selectedFlagId=escaped;
@@ -499,7 +499,7 @@ test('invalid compactArtifacts rejects before source reads: case '+index,async t
 });
 
 test('compact artifact resume reuses exact retained bytes with no source read',async t=>{
-    const w=setup(t);w.addLog([1],{end:100});w.addLog([2,3],{end:200});
+    const w=setup(t);w.addLog([1],{end:100});w.addLog([2,3],{end:99});
     w.request.limits.compactArtifacts=true;
     assert.equal((await w.run()).status,'extracted');
     const artifacts=['partial-1.json','partial-2.json','observations.json'];
@@ -523,11 +523,11 @@ test('changing compactArtifacts '+initial+' to '+!initial+' refuses resume witho
 });
 
 test('compact artifact cap retains exact earlier partial and both raw responses on overflow',async t=>{
-    const reference=setup(t);reference.addLog([1],{end:100});reference.addLog([2,3],{end:200});
+    const reference=setup(t);reference.addLog([1],{end:100});reference.addLog([2,3],{end:99});
     reference.request.limits.compactArtifacts=true;await reference.run();
     const first=JSON.parse(fs.readFileSync(path.join(reference.output,'partial-1.json')));
     const firstBytes=Buffer.from(JSON.stringify(first)+'\n');
-    const w=setup(t);w.addLog([1],{end:100});w.addLog([2,3],{end:200});
+    const w=setup(t);w.addLog([1],{end:100});w.addLog([2,3],{end:99});
     w.request.limits.compactArtifacts=true;w.request.limits.artifactBytes=firstBytes.length;
     await assert.rejects(w.run(),/extraction-limit/);
     assert.equal(w.report().status,'blocked');assert.equal(w.report().reason,'extraction-limit');

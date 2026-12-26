@@ -46,6 +46,7 @@ Screeps Arena code for the Pain and Gain arena. Armed creeps approach nearby ene
 - `src/debug/game-state.js` writes one JSON game-state snapshot per tick and one map snapshot per match before actions.
 - `tools/replay-logs.js` manages map-linked console evidence and exact replay-score source retention with separate lifecycles.
 - `tools/replay-analysis.js` reads explicitly selected managed log and scoring evidence and emits a deterministic read-only JSON report without changing review lifecycle state.
+- [Native combat-frame correlation](docs/architecture/replay-analysis.md#native-combat-frame-correlation) uses `tools/replay-combat.js` offline to join attack and healing markers to pre-action occupants and subsequent observations.
 - `tools/historical-index.js` indexes up to eight explicitly selected replays using compact analysis and an ignored, input-fingerprinted cache.
 - `tests/unit/` contains local decision and action regression tests;
   `tests/benchmarks/` contains bounded synthetic tooling benchmarks.

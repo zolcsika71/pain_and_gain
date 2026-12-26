@@ -55,6 +55,166 @@ Generated checks: `node --test tests/unit/contest-capacity-report.test.js`.
 The exact50-frame reproduction and application to48741035 are linked from the
 [scoring stalemate diagnosis](flag-raid-2026-10-28.md#scoring-stalemate-capacity-diagnosis--2026-11-06).
 
+## Native combat-frame correlation
+
+`tools/replay-combat.js` is an opt-in, read-only Node 24 report. It performs
+no discovery, remote access, import, review transition or report-file write.
+Use only authorized retained inputs. Managed sources still require the
+ordinary review lifecycle. This report grants no access to them.
+
+For an existing retained cache-review projection, supply the absolute path,
+SHA-256 from its independent receipt, replay ID and inclusive command window.
+The following reference uses the original retained projection without copying it.
+
+```sh
+node tools/replay-combat.js \
+  "$HOME/.local/share/pain-and-gain-evidence/contact-wait-live-review-20261016-SwoCqP/cache-review.json" \
+  d23b787672a187449a519900e2bfcd429b25bb898d98d29551c9ba2d8b8bee26 \
+  6ad152e374ae4378a665afb2 34 47
+```
+
+The CLI emits one JSON value. Exit 0 means the requested marker joins
+correlated, 2 means at least one requested tick is unresolved, and 1 means
+the input was rejected. `correlateReview(file, pin, replayId, firstTick,
+lastTick)` returns the report or throws on invalid input. It uses the stable,
+single-link review reader and verifies the artifact pin, replay, inventory
+keys, player slots, build, record links and diagnostic coverage summary.
+Complete diagnostic ticks count distinct snapshot ticks. When present, declared
+closure totals must equal that count, decision and attempt totals count distinct
+record IDs, and frame/snapshot summaries must agree with the selected records.
+Duplicate copies cannot inflate completeness. Inventory log counts, duplicate
+ticks, gaps and endpoints and replay frame totals/segments are reconciled with
+the exact members assigned to the chunk for correlation. Both adapters use
+`gameTime` for frame membership. An additional frame `tick` must agree with
+it. The offset relates the frame to a separate command snapshot's `tick`.
+A declared log body fingerprint must agree with its response fingerprint.
+Omitted historical summaries remain unavailable;
+these checks do not recover per-tick closures or original response bytes.
+Distinct action sequences for a tick must occupy one contiguous interval
+within 0–99,999. Membership records may precede that interval.
+When the projection carries user or code information, its current user must
+match the declared friendly slot in a unique two-slot code mapping. Any
+listed users must agree. Older slot-only projections retain declared sides.
+Both adapters check explicit replay IDs on metadata, observations and action
+records against the selected replay. Simultaneous ID aliases must agree,
+including on user and code entries. A retained `firstPlayerIndex` must be
+numeric 0 or 1 and agree across metadata layers.
+The projection contains selected fields and source fingerprints. Its raw
+responses and per-tick closures cannot be reverified from those fields.
+Reports label this provenance `retained-projection` and `summary-only`.
+
+For already loaded evidence, `correlateLoadedCombat(options)` accepts
+the same `logicalManifest`, `replayId`, explicit `fingerprints` and
+`scoreFingerprints`, `mapEvidence`, `logEvidence` and `sourceEvidence`
+as `analyzeLoadedCombinedReplay`, plus `firstTick` and `lastTick`.
+Select one game metadata response, one to three replay-frame responses and
+one to three matching logs. Keep the original record objects as evidence
+map keys. Supply independently retained fingerprints. For each log, include
+the original decoded console response Buffer as `responseBytes` alongside
+the extracted JSONL `bytes` in `logEvidence.get(record)`. Evidence-only logs
+omit the JSONL. The response SHA-256 must equal the selected log fingerprint.
+The adapter reparses the original response and compares the build, any map,
+exact snapshot lines and all diagnostic wrappers against the selected record.
+An extracted JSONL digest alone covers no diagnostic strings.
+
+`verified-responses` means the supplied bodies match the selected fingerprints,
+the manifest uses version 2, the response and registered-map JSON pass strict
+UTF-8 and unique-key checks, and the request, registration, stored summaries
+and nested player references agree. Every registration sharing the active map
+ID must be validated and agree on the checksum and saved filename. Identical
+registrations are allowed in any order. The caller must independently bind
+request keys to those bodies. Decoded console bytes
+alone cannot prove the original URL or transport. Missing console responses
+yield `unverified-diagnostics` and unresolved commands with no summary credit.
+Missing command closures remain unresolved, including at a tick with no
+owned actors. A complete action closure can explicitly establish zero calls.
+Raw frames contain no runtime build ID. The build comes from the logs.
+
+The materialized report covers at most 32 commands in a 2,000-tick match.
+The CLI reads up to 8 MiB. The loaded adapter permits three log records,
+8 MiB per loaded response, JSONL or map, and 32 MiB of diagnostic strings
+per log. Both routes cap the joined input at 300 observations, 300 frames,
+28 creeps and seven snapshot flags, 64 objects per frame and 128 distinct
+action records per tick. The adapter checks closure counts against declared
+type and channel totals and distinct recognized diagnostic records across
+the selected logs before coverage reconstruction. Ordinary console records
+do not contribute even when they carry a `recordId`. No paths from the
+retained projection are opened.
+
+Frame runs and consecutive runtime observations split independently at gaps.
+Each run comparison uses the score analyzer's exact-overlap rules and
+requires one offset with at least two matching observation times and no
+compared conflicts. The offset is command time minus pre-frame time.
+Ambiguous overlaps, conflicting copies, gaps and missing edges cannot bridge
+a join. Both the pre-frame and next result frame must match the corresponding
+before-actions rosters, positions, sides and HP. The report lists source
+references and segment blockers. An unresolved segment outside the requested
+window does not invalidate an independently established pair. An ambiguous
+run still contributes its possible assignments. Each pre-action and result
+frame must map to exactly one runtime tick, and each of those ticks must map
+back to exactly one frame. Adjacent commands can share an endpoint when
+both assignments agree.
+
+- `decisions` and `calls` link owned choices to attempts and return codes.
+  Scheduling and execution are separate. A missing marker leaves execution
+  unobserved. A rejected call with an outgoing marker is contradictory.
+- `markers` are observed outgoing fields on the result frame. Single-target
+  coordinates must resolve uniquely before movement. `postOccupants` records
+  subsequent occupancy. A mass marker is an empty object, with no target.
+  Its listed hostile creeps within Chebyshev range three are potential
+  recipients only. `recipients` records separate `attacked` and `healed`
+  fields. Both rosters must contain living creeps at distinct cells.
+  Explicit snapshot and frame creep types and prototypes must agree with that
+  identity, and simultaneous `id`/`_id` aliases must agree. Historical records
+  can omit types. Each snapshot uses one ID space for creeps and flags.
+  Combat requires unique object IDs within each frame collection. A matching
+  top-level and embedded representation of the same flag is allowed.
+  A flag cannot double as a creep. Explicit `my` and `user` on creeps must
+  agree with the selected player mapping. Every projected creep, untyped
+  player object without a known flag identity and object with body, active
+  parts, fatigue, action log or player-owned HP fields must reconcile with
+  the roster. A recipient needs a compatible outgoing marker from the pre-action source,
+  with functioning parts, legal range, side, action slot and target or mass
+  reach. A missing source leaves attribution unresolved. A possible source
+  does not establish a one-to-one pairing or the total number of hits.
+- `changes` describes net HP, displacement and functioning parts by actor ID.
+  Disappearance leaves the subsequent values null and the actor's final
+  effects unresolved. The report counts observed markers on survivors only.
+  It cannot recover private enemy choices, exact damage or restoration per
+  action, path steps or reasons for nonmovement. It performs no combat model.
+  Summary counters exclude unresolved ticks. Inspect their issues separately.
+
+The reference projection's historical build is
+`4896ef3596bcca45755413fa8d090a7518bb1ece2ed8d416ea17461109e89215`.
+Frames 1–86 establish offset +1 independently of isolated frame 0.
+Commands 34–47 yield 81 matched friendly combat/healing attempts, 183
+unique single-target joins, 72 changed target cells and three disappearances.
+Enemy outgoing markers include 15 melee, 45 ranged, one mass, one direct
+heal and 41 ranged heals. At command 40 the enemy ranged unit 3's empty
+mass marker has three potential recipients. Friendly melee unit 3 loses
+240 net HP and three functional attack parts across that command.
+The marker alone cannot attribute that loss.
+
+The existing `retrieve-match.js` plan covers metadata, log chunks, replay zero
+and replay chunks. Retain the matching frame responses and fingerprints
+alongside the logs, including observations on both sides of the requested
+window. Replay zero contains game time zero only. For positive endpoints
+`e` through 2000, retained members belong to the inclusive interval
+`100 * floor((e - 1) / 100) + 1` through `e`. Logs use positive endpoints.
+The combat adapter accepts partial in-range evidence without bridging holes.
+Every recognized console record, including `map-state`, `flag-allocation` and
+`healer-escort`, must belong to its declared log chunk. Malformed recognized
+diagnostics reject even when JSON names or type values use equivalent escapes;
+ordinary console text and unknown future record types retain their compatibility.
+The metadata/log-only review route cannot reconstruct omitted frames.
+Keep the full request URL, exact response bytes and body digest. The
+[fingerprint conventions](replay-evidence-contract.md#replay-score-source-retention)
+for retrieval and managed analysis differ.
+No new endpoint, gameplay logging or storage lifecycle is needed.
+
+Run `node --test --test-concurrency=1 tests/unit/replay-combat.test.js tests/unit/replay-analysis.test.js tests/unit/replay-score-analysis.test.js`
+for generated checks.
+
 ## Interface and input selection
 
 The library interface is:
@@ -424,8 +584,10 @@ recorded target identity and coordinates must agree with a compatible snapshot.
 Contradictions are reported while dependent range remains unknown. The analyzer
 also checks required functioning parts, Chebyshev range for attack/heal methods,
 and same-actor command compatibility. `heal` with
-`rangedAttack`, and `attack` with `rangedAttack`, are allowed. `rangedHeal` with
-either attack and `heal` with `attack` are conflicts.
+either ranged weapon, and `attack` with either ranged weapon, are allowed.
+`rangedAttack` and `rangedMassAttack` share one slot. `rangedHeal` conflicts
+with all attacks and `heal` conflicts with `attack`. For a mass call the
+analyzer checks the recorded origin against the actor instead of a target range.
 
 A null return code still proves the call occurred without a numeric result and
 reports `schedulingAccepted: null`; zero reports `true`, and a nonzero integer

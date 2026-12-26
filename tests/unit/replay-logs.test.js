@@ -545,6 +545,28 @@ test('reports exact diagnostic duplicates, conflicts, gaps, and legacy unknown c
     assert.deepEqual(legacy.diagnosticCoverage.versions, []);
 });
 
+test('only closure records can use the sequence at the documented count limit', () => {
+    for (const make of [evidenceBaseline, evidenceChange, cpuSample,
+        (tick, seq) => actionDecision(tick, seq, 'combat', 'no-action')]) {
+        const parse = seq => parseCacheEntry(cacheFrame({ 1: JSON.stringify(make(1, seq)) }));
+        assert.equal(parse(99_999).kind, 'log');
+        assert.equal(parse(100_000).kind, 'malformed');
+    }
+});
+
+test('cache parsing checks replay identity before extracting any retained record', () => {
+    const decision = actionDecision(1, 0, 'combat', 'selected', [{ method: 'attack', target: actionTarget() }]);
+    for (const record of [JSON.parse(entry(1)), JSON.parse(mapEntry()), evidenceBaseline(), evidenceChange(1),
+        decision, actionAttempt(1, 1, decision, 0), cpuSample(1), evidenceCoverage(1, 0),
+        { type: 'flag-allocation', tick: 1, phase: 'before-actions', event: 'assign', reason: 'test', state: null },
+        { type: 'healer-escort', tick: 1, phase: 'before-actions', event: 'assign', healerId: 'a', allyId: 'b',
+            reason: null, range: null, targetId: null, returnCode: null }]) {
+        const parse = id => parseCacheEntry(cacheFrame({ 1: JSON.stringify({ ...record, replayId: id }) }));
+        assert.equal(parse(replayId).kind, 'log', record.type);
+        assert.match(parse('f'.repeat(24)).message, /Conflicting declared replay identity/, record.type);
+    }
+});
+
 test('rejects malformed diagnostics and unsupported evidence versions', () => {
     const badEnvelope = { ...evidenceBaseline(), recordId: 'wrong' };
     assert.equal(parseCacheEntry(cacheFrame({ 1: JSON.stringify(badEnvelope) })).kind, 'malformed');
@@ -847,7 +869,7 @@ test('rejects malformed or conflicting map entries without linking them', async 
     fs.writeFileSync(first, cacheFrame({ 1: mapEntry(), 2: entry(1) }, { tick: 1 }));
     await importCacheFile(root, first);
     const conflicting = path.join(cache, 'conflicting_0');
-    fs.writeFileSync(conflicting, cacheFrame({ 101: mapEntry(1), 102: entry(101) }, { tick: 101 }));
+    fs.writeFileSync(conflicting, cacheFrame({ 101: JSON.stringify({ ...JSON.parse(mapEntry(1)), tick: 101 }), 102: entry(101) }, { tick: 101 }));
     await assert.rejects(importCacheFile(root, conflicting), /Conflicting maps/);
     assert.equal(fs.readdirSync(path.join(root, 'replay_logs')).filter(name => name.startsWith('pain_and_gain_map_')).length, 1);
 });

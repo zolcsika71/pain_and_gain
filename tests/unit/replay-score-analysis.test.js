@@ -1,4 +1,5 @@
 import * as evidence from '../fixtures/qualification-evidence.js';
+import { correlateLoadedCombat, correlateReview } from '../../tools/replay-combat.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -10,6 +11,7 @@ import { analyzeReplay, jsonReportChunks, parseReplayAnalysisArgs,
 import {
     canonical,
     mapChecksum,
+    parseDecodedConsoleJson,
     scoreSourceFingerprint,
     sha256,
     summarizeDiagnosticCoverage,
@@ -204,6 +206,559 @@ function workspace(t, { scoreSources = [], gameStates = [], diagnostics = [] } =
     fs.writeFileSync(path.join(directory, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
     return { root, directory, manifest, records, scoreRecords };
 }
+
+function combatInputs(t, requestedGameTime = 8) {
+    const frames = [7, 8].map(time => productionFrame(time));
+    for (const f of frames) for (const unit of f.objects.slice(0, 2)) unit.actionLog = {};
+    for (const f of frames) f.objects[1].x = f.objects[0].x + 2;
+    frames[1].objects[1].actionLog.rangedAttack = { x: 17, y: 10 };
+    frames[1].objects[0].actionLog.attacked = { x: 19, y: 10 };
+    const gameStates = frames.map((f, i) => productionGameState(i + 1, f));
+    for (const s of gameStates) s.creeps[1].activeBodyParts.ranged_attack = 1;
+    const fixture = workspace(t, { gameStates, diagnostics: actionDiagnostics(1, 'p1'),
+        scoreSources: [{ kind: 'game-metadata', body: productionMetadata('user-a') },
+            { body: frames, requestedGameTime }] });
+    const load = name => ({ bytes: fs.readFileSync(path.join(fixture.directory, name)) });
+    const [log] = fixture.records;
+    const responseBytes = Buffer.from(JSON.stringify({
+        1: [JSON.stringify(gameStates[0]), ...log.otherEntries.map(w => w.raw)].join('\n'),
+        2: JSON.stringify(gameStates[1]),
+    }));
+    log.requestedTick = 2;
+    log.sourceKey = log.sourceKey.replace(/1$/, '2');
+    const parsed = parseDecodedConsoleJson(responseBytes, { key: log.sourceKey });
+    assert.equal(parsed.kind, 'log');
+    log.fingerprint = sha256(responseBytes);
+    log.otherEntries = parsed.otherEntries;
+    log.diagnosticCoverage = parsed.diagnosticCoverage;
+    const options = { replayId, logicalManifest: fixture.manifest, firstTick: 1, lastTick: 1,
+        fingerprints: [log.fingerprint], scoreFingerprints: fixture.scoreRecords.map(r => r.fingerprint),
+        logEvidence: new Map([[log, { ...load(log.outputPath), responseBytes }]]),
+        mapEvidence: { [log.mapFile]: load(log.mapFile) },
+        sourceEvidence: new Map(fixture.scoreRecords.map(r => [r, load(r.outputPath)])) };
+    return { options, log, fixture };
+}
+
+function replaceCombatScore(options, index, bytes) {
+    const row = options.logicalManifest.scoreRecords[index];
+    options.sourceEvidence.get(row).bytes = bytes;
+    row.responseFingerprint = row.outputFingerprint = sha256(bytes);
+    row.fingerprint = options.scoreFingerprints[index] = scoreSourceFingerprint(row.sourceKey, bytes);
+    Object.assign(row, validateScoreBody(row.kind, bytes));
+}
+
+function replaceCombatConsole(options, log, bytes) {
+    const parsed = parseDecodedConsoleJson(bytes, { key: log.sourceKey });
+    assert.equal(parsed.kind, 'log', parsed.message);
+    const jsonl = Buffer.from(parsed.gameState.join('\n') + '\n');
+    log.fingerprint = options.fingerprints[0] = parsed.fingerprint;
+    log.outputFingerprint = sha256(jsonl);
+    log.otherEntries = parsed.otherEntries;
+    log.diagnosticCoverage = parsed.diagnosticCoverage;
+    log.coverage = parsed.coverage;
+    options.logEvidence.set(log, { bytes: jsonl, responseBytes: bytes });
+}
+
+// Exercise the same selected observations through both adapters. Regenerate
+// the source fingerprints so a stale digest cannot conceal the validation path.
+for (const [name, mutate] of [
+    ['frame time', (s, f) => { f.tick = 8; }],
+    ['frame replay', (s, f) => { f.replayId = 'f'.repeat(24); }],
+    ['frame creep replay', (s, f) => { f.creeps[0].replayId = 'f'.repeat(24); }],
+    ['snapshot flag replay', s => { s.flags[0].replayId = 'f'.repeat(24); }],
+    ['frame side', (s, f) => { f.creeps[0].my = false; }],
+    ['snapshot side', s => { s.creeps[0].user = 'player2'; }],
+    ['snapshot flag collision', s => { s.flags[0].id = 'p1'; }],
+    ['snapshot flag alias', s => { s.flags[0]._id = 'other'; }],
+    ['snapshot flag type', s => { s.flags[0].type = 'creep'; }],
+    ['snapshot flag prototype', s => { s.flags[0].prototypeName = 'Creep'; }],
+    ['snapshot flag with body', s => { s.flags[0].activeBodyParts = { move: 1 }; }],
+    ['frame flag collision', (s, f) => { f.flags[0]._id = 'p1'; }],
+    ['frame flag type', (s, f) => { f.flags[0].type = 'creep'; }],
+    ['duplicate frame flag', (s, f) => f.flags.push({ ...f.flags[0] })],
+    ['duplicate frame creep', (s, f) => f.creeps.push({ ...f.creeps[0] })],
+]) {
+    test(`loaded and projected observations reject ${name}`, t => {
+        const { options, log, fixture } = combatInputs(t);
+        const body = JSON.parse(options.logEvidence.get(log).responseBytes);
+        const lines = body[1].split('\n');
+        const states = [JSON.parse(lines[0]), JSON.parse(body[2])];
+        const frames = JSON.parse(options.sourceEvidence.get(fixture.scoreRecords[1]).bytes)
+            .map(({ gameTime, objects }) => ({ gameTime, tick: gameTime, replayId,
+                creeps: objects.slice(0, 2).map(c => ({ ...c, id: c._id, my: c.user === 'player1' })),
+                flags: objects.slice(2) }));
+        const review = { replayId, buildId, selectedStates: states, selectedFrames: frames,
+            selectedActions: lines.slice(1, -1).map(line => JSON.parse(line)),
+            metadata: { ours: 'player1', opponent: 'player2', gameScalars: { _id: replayId } },
+            inventory: ['', '/log/2', '/replay/8'].map(suffix => ({ suffix, fingerprint: sha256(suffix),
+                key: '1/0/https://arena.screeps.com/api/game/' + replayId + suffix })),
+            coverage: { completeDiagnosticTicks: 2, issues: [] } };
+        function projected() {
+            const file = path.join(fixture.root, 'review.json'), bytes = JSON.stringify(review);
+            fs.writeFileSync(file, bytes);
+            return correlateReview(file, sha256(bytes), replayId, 1, 1);
+        }
+        function loaded() {
+            body[1] = [JSON.stringify(states[0]), ...lines.slice(1)].join('\n');
+            replaceCombatConsole(options, log, Buffer.from(JSON.stringify(body)));
+            replaceCombatScore(options, 1, Buffer.from(JSON.stringify(frames.map(({ creeps, flags, ...f }) =>
+                ({ ...f, objects: [...creeps, ...flags] })))));
+            return correlateLoadedCombat(options);
+        }
+        assert.equal(projected().status, 'correlated');
+        assert.equal(loaded().status, 'correlated');
+        mutate(states[0], frames[0]);
+        for (const run of [projected, loaded]) {
+            let report;
+            try { report = run(); }
+            catch (error) {
+                assert.match(error.message, /incompatible-|invalid-frame|invalid-projection|frame-time|identity/);
+                continue;
+            }
+            assert.equal(report.status, 'unresolved', run.name);
+            assert.equal(report.summary.correlatedTicks, 0);
+        }
+    });
+}
+
+test('omitting the player on an unregistered body cannot disguise a missing roster entry', t => {
+    const { options, fixture } = combatInputs(t);
+    const frames = JSON.parse(options.sourceEvidence.get(fixture.scoreRecords[1]).bytes);
+    frames[1].objects.push({ id: 'outside', x: 90, y: 90, body: [{ type: 'move', hits: 100 }] });
+    replaceCombatScore(options, 1, Buffer.from(JSON.stringify(frames)));
+    assert.equal(correlateLoadedCombat(options).status, 'unresolved');
+});
+
+test('consistent embedded and top-level flags can coexist, but cannot reuse a creep ID', t => {
+    const { options, fixture } = combatInputs(t);
+    const frames = JSON.parse(options.sourceEvidence.get(fixture.scoreRecords[1]).bytes);
+    for (const f of frames) f.flags = [{ id: 'flag', x: 5, y: 5, scorePerTick: 3 }];
+    replaceCombatScore(options, 1, Buffer.from(JSON.stringify(frames)));
+    assert.equal(correlateLoadedCombat(options).status, 'correlated');
+    frames[1].flags[0].id = frames[1].objects[2]._id = 'p1';
+    replaceCombatScore(options, 1, Buffer.from(JSON.stringify(frames)));
+    assert.equal(correlateLoadedCombat(options).status, 'unresolved');
+});
+
+for (const endpoint of [0, 1]) {
+    test(`unregistered creep evidence without HP or action log at endpoint ${endpoint}`, t => {
+        const { options, fixture } = combatInputs(t);
+        const frames = JSON.parse(options.sourceEvidence.get(fixture.scoreRecords[1]).bytes);
+        const extra = { id: 'outside', user: 'player2', x: 90, y: 90 };
+        const objects = frames[endpoint].objects;
+        for (const evidence of [{}, { hitsMax: 100 }, { fatigue: 0 }, { body: [{ type: 'move', hits: 100 }] },
+            { activeBodyParts: { move: 1 } }]) {
+            objects.push({ ...extra, ...evidence });
+            replaceCombatScore(options, 1, Buffer.from(JSON.stringify(frames)));
+            const report = correlateLoadedCombat(options);
+            assert.equal(report.status, 'unresolved');
+            assert.equal(report.summary.correlatedTicks, 0);
+            objects.pop();
+        }
+    });
+}
+
+for (const where of ['envelope', 'wrapper', 'game']) {
+    test(`loaded metadata checks explicit replayId on ${where}`, t => {
+        const { options, fixture } = combatInputs(t);
+        const meta = JSON.parse(options.sourceEvidence.get(fixture.scoreRecords[0]).bytes);
+        const item = { envelope: meta, wrapper: meta.game, game: meta.game.game }[where];
+        item.replayId = replayId;
+        replaceCombatScore(options, 0, Buffer.from(JSON.stringify(meta)));
+        assert.equal(correlateLoadedCombat(options).status, 'correlated');
+        item.replayId = 'f'.repeat(24);
+        replaceCombatScore(options, 0, Buffer.from(JSON.stringify(meta)));
+        assert.throws(() => correlateLoadedCombat(options), /identity/);
+    });
+}
+
+test('map-state replay identity is checked before extracting the map', t => {
+    const { options, log } = combatInputs(t);
+    const map = JSON.parse(options.mapEvidence[log.mapFile].bytes);
+    delete map.checksum;
+    const body = JSON.parse(options.logEvidence.get(log).responseBytes);
+    const response = id => Buffer.from(JSON.stringify({ ...body, 1: body[1] + '\n' + JSON.stringify({
+        type: 'map-state', formatVersion: 1, phase: 'before-actions', tick: 1, buildId, map, replayId: id }) }));
+    replaceCombatConsole(options, log, response(replayId));
+    assert.equal(correlateLoadedCombat(options).status, 'correlated');
+    const bytes = response('f'.repeat(24));
+    log.fingerprint = options.fingerprints[0] = sha256(bytes);
+    options.logEvidence.get(log).responseBytes = bytes;
+    assert.throws(() => correlateLoadedCombat(options), /log-response/);
+    assert.equal(parseDecodedConsoleJson(bytes, { key: log.sourceKey }).kind, 'malformed');
+});
+
+for (const change of [{ status: 'invalid' }, { file: 'pain_and_gain_map_2026-10-02T00-00-00-000Z.json' }]) {
+    test(`map registration checks every ${Object.keys(change)[0]} regardless of order`, t => {
+        const { options, log } = combatInputs(t);
+        const maps = options.logicalManifest.maps;
+        if (change.file) options.mapEvidence[change.file] = options.mapEvidence[log.mapFile];
+        maps.push({ ...maps[0] });
+        assert.equal(correlateLoadedCombat(options).status, 'correlated');
+        Object.assign(maps[1], change);
+        for (let i = 0; i < 2; i++) {
+            assert.throws(() => correlateLoadedCombat(options), /incompatible-log-evidence/);
+            maps.reverse();
+        }
+    });
+}
+
+test('ordinary console prose can quote literal and escaped diagnostics', t => {
+    const { options, log } = combatInputs(t);
+    const body = JSON.parse(options.logEvidence.get(log).responseBytes);
+    const examples = ['validation expected "type":"game-state" here',
+        'trace: {"type":"action-attempt","tick":11}', 'trace: {"t\\u0079pe":"action-attempt","tick":11}'];
+    body[1] += '\n' + examples.join('\n');
+    replaceCombatConsole(options, log, Buffer.from(JSON.stringify(body)));
+    assert.deepEqual(log.otherEntries.slice(-examples.length).map(w => w.raw), examples);
+    assert.equal(correlateLoadedCombat(options).status, 'correlated');
+});
+
+test('malformed diagnostic recognition uses the outer object type', () => {
+    const key = `1/0/https://arena.screeps.com/api/game/${replayId}/log/100`;
+    const parse = line => parseDecodedConsoleJson(Buffer.from(JSON.stringify({ 1: line })), { key, uniqueKeys: true });
+    assert.equal(parse('  {"detail":{"type":"future"},"t\\u0079pe":"game-state",').kind, 'malformed');
+    for (const line of ['{trace} example {"type":"game-state"}',
+        '{"type":"future","sample":{"type":"game-state"},']) {
+        assert.equal(parse(line).kind, 'log');
+    }
+});
+
+for (const reverse of [false, true]) {
+    test(`conflicting registrations for one map reject in either order: reverse=${reverse}`, t => {
+        const { options } = combatInputs(t);
+        const maps = options.logicalManifest.maps;
+        assert.equal(correlateLoadedCombat(options).status, 'correlated');
+        maps.push({ ...maps[0] }); // Identical historical registrations are harmless.
+        assert.equal(correlateLoadedCombat(options).status, 'correlated');
+        maps[1] = { ...maps[0], file: 'other.json', checksum: 'a'.repeat(64) };
+        if (reverse) maps.reverse();
+        assert.throws(() => correlateLoadedCombat(options), /incompatible-log-evidence/);
+    });
+}
+
+for (const endpoint of [0, 1]) {
+    test(`untyped player-owned creep-like extras cannot escape the complete roster: endpoint=${endpoint}`, t => {
+        const { options, fixture } = combatInputs(t);
+        const frames = JSON.parse(options.sourceEvidence.get(fixture.scoreRecords[1]).bytes);
+        for (const f of frames) for (const c of f.objects.slice(0, 2)) {
+            c.id = c._id;
+            delete c.type;
+            delete c.prototypeName;
+        }
+        replaceCombatScore(options, 1, Buffer.from(JSON.stringify(frames)));
+        assert.equal(correlateLoadedCombat(options).status, 'correlated');
+        frames[endpoint].objects.push({ id: 'outside', user: 'player2', x: 90, y: 90, hits: 50, hitsMax: 100 });
+        replaceCombatScore(options, 1, Buffer.from(JSON.stringify(frames)));
+        const report = correlateLoadedCombat(options);
+        assert.equal(report.status, 'unresolved');
+        assert.equal(report.summary.correlatedTicks, 0);
+    });
+}
+
+for (const identity of [{ type: 'flag' }, { prototypeName: 'ScoreFlag' }, { _id: 'foreign' }]) {
+    test(`loaded snapshots reject contradictory creep identity ${JSON.stringify(identity)}`, t => {
+        const { options, log } = combatInputs(t);
+        const body = JSON.parse(options.logEvidence.get(log).responseBytes);
+        const lines = body[1].split('\n');
+        const state = JSON.parse(lines[0]);
+        Object.assign(state.creeps[0], identity);
+        lines[0] = JSON.stringify(state);
+        body[1] = lines.join('\n');
+        replaceCombatConsole(options, log, Buffer.from(JSON.stringify(body)));
+        assert.throws(() => correlateLoadedCombat(options), /incompatible-log-evidence/);
+    });
+}
+
+for (const type of ['map-state', 'flag-allocation']) {
+    test(`every recognized retained ${type} obeys log chunk boundaries`, t => {
+        const { options, log } = combatInputs(t);
+        const map = JSON.parse(options.mapEvidence[log.mapFile].bytes);
+        delete map.checksum;
+        const entry = type === 'map-state' ? { type, formatVersion: 1, buildId, phase: 'before-actions', map }
+            : { type, buildId, phase: 'before-actions', event: 'assign', reason: 'fixture', state: null };
+        const key = log.sourceKey.replace(/\/log\/2$/, '/log/100');
+        for (const [tick, end, valid] of [[1, 100, true], [100, 100, true], [101, 100, false],
+            [0, 100, false], [101, 101, true], [100, 101, false]]) {
+            const parsed = parseDecodedConsoleJson(Buffer.from(JSON.stringify({ [Math.max(1, tick)]:
+                JSON.stringify({ ...entry, tick }) })), { key: key.replace(/100$/, String(end)) });
+            assert.equal(parsed.kind, valid ? 'log' : 'malformed', `tick=${tick}, end=${end}`);
+        }
+        // A correctly bound response key cannot hide an out-of-chunk nested record.
+        log.requestedTick = 100;
+        log.sourceKey = key;
+        const body = JSON.parse(options.logEvidence.get(log).responseBytes);
+        body[1] += '\n' + JSON.stringify({ ...entry, tick: 101 });
+        const bytes = Buffer.from(JSON.stringify(body));
+        log.fingerprint = options.fingerprints[0] = sha256(bytes);
+        options.logEvidence.get(log).responseBytes = bytes;
+        assert.throws(() => correlateLoadedCombat(options), /log-request|log-response/);
+    });
+}
+
+for (const type of ['game-state', 'map-state', 'flag-allocation', 'healer-escort', 'membership-baseline',
+    'membership-change', 'action-decision', 'action-attempt', 'runtime-cpu', 'evidence-coverage']) {
+    test(`malformed recognized ${type} cannot hide behind equivalent JSON escapes`, () => {
+        const key = `1/0/https://arena.screeps.com/api/game/${replayId}/log/100`;
+        const encode = s => [...s].map(c => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0')).join('');
+        for (const [name, value] of [['type', type], ['t\\u0079pe', type], [encode('type'), encode(type)]]) {
+            for (const uniqueKeys of [false, true]) {
+                const bytes = Buffer.from(JSON.stringify({ 1: `{"${name}":"${value}",` }));
+                assert.equal(parseDecodedConsoleJson(bytes, { key, uniqueKeys }).kind, 'malformed');
+            }
+        }
+        for (const line of ['ordinary output', '{"t\\u0079pe":"future-record",',
+            JSON.stringify('example: {"type":"action-attempt",')]) {
+            const parsed = parseDecodedConsoleJson(Buffer.from(JSON.stringify({ 1: line })), { key });
+            assert.equal(parsed.kind, 'log');
+            assert.equal(parsed.otherEntries[0].raw, line);
+        }
+    });
+}
+
+test('equivalent escaped diagnostic names and values preserve validated loaded combat', t => {
+    const { options, log } = combatInputs(t);
+    const original = correlateLoadedCombat(options);
+    const body = JSON.parse(options.logEvidence.get(log).responseBytes);
+    for (const key of Object.keys(body)) body[key] = body[key].replaceAll('"type":', '"t\\u0079pe":')
+        .replaceAll('"action-attempt"', '"action-\\u0061ttempt"');
+    replaceCombatConsole(options, log, Buffer.from(JSON.stringify(body)));
+    const encoded = correlateLoadedCombat(options);
+    assert.equal(encoded.status, 'correlated');
+    assert.equal(encoded.provenance.kind, 'verified-responses');
+    assert.deepEqual(encoded.summary, original.summary);
+});
+
+test('all recognized diagnostic types use the same chunk gate; unknown records keep compatibility', t => {
+    const { options, log } = combatInputs(t);
+    const body = JSON.parse(options.logEvidence.get(log).responseBytes);
+    const records = body[1].split('\n').map(line => JSON.parse(line));
+    const key = log.sourceKey.replace(/2$/, '100');
+    for (const entry of records) {
+        for (const tick of [1, 100, 101]) {
+            const raw = JSON.stringify({ ...entry, tick }).replaceAll('"1:', `"${tick}:`);
+            const parsed = parseDecodedConsoleJson(Buffer.from(JSON.stringify({ 1: raw })), { key });
+            if (tick === 101) {
+                assert.equal(parsed.kind, 'malformed');
+                assert.match(parsed.message, /Out-of-chunk/);
+            } else assert.equal(parsed.kind, 'log', parsed.message);
+        }
+    }
+    for (const type of ['future-record', undefined]) {
+        const parsed = parseDecodedConsoleJson(Buffer.from(JSON.stringify({ 1: JSON.stringify({ type, tick: 101 }) })),
+            { key });
+        assert.equal(parsed.kind, 'log');
+    }
+});
+
+for (const [objectIndex, role] of [[1, 'shooter'], [0, 'target']]) {
+    test(`combat rejects an explicit non-creep ${role} with a matching snapshot ID`, t => {
+        const { options, fixture } = combatInputs(t);
+        const frames = JSON.parse(options.sourceEvidence.get(fixture.scoreRecords[1]).bytes);
+        for (const f of frames) Object.assign(f.objects[objectIndex], { prototypeName: 'ScoreFlag', type: 'flag' });
+        replaceCombatScore(options, 1, Buffer.from(JSON.stringify(frames)));
+        const report = correlateLoadedCombat(options);
+        assert.equal(report.status, 'unresolved');
+        assert.equal(report.summary.enemy.rangedAttack, 0);
+    });
+}
+
+test('registered map rejects invalid UTF-8 even when replacement decoding matches the checksum', t => {
+    const { options, log } = combatInputs(t);
+    const manifest = options.logicalManifest;
+    const evidence = options.mapEvidence[log.mapFile];
+    const map = JSON.parse(evidence.bytes);
+    map.arena.season = '\uFFFD';
+    const checksum = mapChecksum(map);
+    map.checksum = log.mapId = log.mapChecksum = checksum;
+    manifest.maps[0].id = manifest.maps[0].checksum = manifest.replays[0].mapId = checksum;
+    for (const row of manifest.scoreRecords) row.mapId = checksum;
+    const valid = Buffer.from(JSON.stringify(map));
+    evidence.bytes = valid;
+    assert.equal(correlateLoadedCombat(options).status, 'correlated');
+    const i = valid.indexOf('\uFFFD');
+    assert(i >= 0);
+    evidence.bytes = Buffer.concat([valid.subarray(0, i), Buffer.from([255]), valid.subarray(i + 3)]);
+    assert.throws(() => correlateLoadedCombat(options), /incompatible-log-evidence/);
+});
+
+test('combat rejects unsupported manifest versions', t => {
+    const { options } = combatInputs(t);
+    options.logicalManifest.version = 99;
+    assert.throws(() => correlateLoadedCombat(options), /manifest-version/);
+});
+
+test('conflicting rangedAttack keys are rejected even when one uses a JSON escape', t => {
+    const { options, fixture } = combatInputs(t);
+    const raw = options.sourceEvidence.get(fixture.scoreRecords[1]).bytes.toString();
+    const bad = raw.replace('"rangedAttack":', '"rangedAttac\\u006b":{"x":99,"y":99},"rangedAttack":');
+    assert.deepEqual(JSON.parse(bad), JSON.parse(raw));
+    assert.notEqual(bad, raw);
+    replaceCombatScore(options, 1, Buffer.from(bad));
+    assert.throws(() => correlateLoadedCombat(options), /duplicate-json-key/);
+});
+
+test('conflicting keys in a console attempt are rejected before closure reconstruction', t => {
+    const { options, log } = combatInputs(t);
+    const body = JSON.parse(options.logEvidence.get(log).responseBytes);
+    body[1] = body[1].replace('"returnCode":0', '"returnCode":-9,"returnCode":0');
+    replaceCombatConsole(options, log, Buffer.from(JSON.stringify(body)));
+    assert.throws(() => correlateLoadedCombat(options), /duplicate-json-key/);
+});
+
+for (const type of ['strategy-note', 'future-diagnostic']) {
+    test(`ordinary ${type} records do not change closure counts`, t => {
+        const { options, log } = combatInputs(t);
+        const body = JSON.parse(options.logEvidence.get(log).responseBytes);
+        body[1] += '\n' + JSON.stringify({ type, tick: 1, recordId: 'note-1' });
+        replaceCombatConsole(options, log, Buffer.from(JSON.stringify(body)));
+        assert.equal(log.otherEntries.at(-1).type, undefined);
+        const result = correlateLoadedCombat(options);
+        assert.equal(result.status, 'correlated');
+        assert.equal(result.provenance.kind, 'verified-responses');
+    });
+}
+
+test('only a verified complete zero-action closure supports correlation with no owned actors', t => {
+    const { options, log, fixture } = combatInputs(t);
+    const frames = JSON.parse(options.sourceEvidence.get(fixture.scoreRecords[1]).bytes);
+    for (const f of frames) {
+        f.objects.shift();
+        f.objects[0].actionLog = {};
+    }
+    replaceCombatScore(options, 1, Buffer.from(JSON.stringify(frames)));
+    const body = JSON.parse(options.logEvidence.get(log).responseBytes);
+    for (const k of ['1', '2']) {
+        const state = JSON.parse(body[k].split('\n')[0]);
+        state.creeps.shift();
+        body[k] = JSON.stringify(state);
+    }
+    const closure = actionDiagnostics(1, 'p1').at(-1);
+    const zero = { ...closure, sequence: 0, recordId: '1:0', recordCount: 0,
+        firstSequence: null, lastSequence: null, counts: Object.fromEntries(Object.keys(closure.counts).map(k => [k, 0])) };
+    const withClosure = { ...body, 1: body[1] + '\n' + JSON.stringify(zero) };
+    replaceCombatConsole(options, log, Buffer.from(JSON.stringify(withClosure)));
+    const ok = correlateLoadedCombat(options);
+    assert.equal(ok.status, 'correlated');
+    assert.equal(ok.provenance.kind, 'verified-responses');
+    assert.deepEqual(ok.ticks[0].calls, []);
+    replaceCombatConsole(options, log, Buffer.from(JSON.stringify(body)));
+    const missing = correlateLoadedCombat(options);
+    assert.equal(missing.provenance.kind, 'verified-responses');
+    assert.equal(missing.status, 'unresolved');
+    assert.deepEqual(missing.ticks[0].issues, [{ reason: 'missing-action-closure' }]);
+});
+
+test('combat uses validated raw source identities, nested metadata, log closures and native _id', t => {
+    const { options, log, fixture } = combatInputs(t);
+    const result = correlateLoadedCombat(options);
+    assert.equal(result.status, 'correlated');
+    assert.equal(result.provenance.kind, 'verified-responses');
+    assert.equal(result.segments[0].offset, -6);
+    assert.equal(result.ticks[0].calls[0].scheduling, 'accepted');
+    assert.equal(result.summary.enemy.rangedAttack, 1);
+    assert.equal(result.ticks[0].markers[0].targetId, 'p1');
+    assert.equal(result.ticks[0].changes[0].hpDelta, 0);
+    const unsafe = new Map([[log, { bytes: Buffer.from('{"tick":9999999999999}\n') }]]);
+    assert.throws(() => correlateLoadedCombat({ ...options, logEvidence: unsafe }), /log-shape-limit/);
+    const frameRecord = fixture.scoreRecords[1];
+    options.sourceEvidence.get(frameRecord).bytes[0] ^= 1;
+    assert.throws(() => correlateLoadedCombat(options), /invalid-score-source/);
+    assert.throws(() => correlateLoadedCombat({ ...options, replayId: '4'.repeat(24) }), /nonunique-source/);
+});
+
+for (const end of [0, 7, 101, 99999]) {
+    test(`combat rejects frames 7 and 8 under replay/${end}`, t => {
+        const { options } = combatInputs(t, end);
+        assert.throws(() => correlateLoadedCombat(options), /frame-request/);
+    });
+}
+
+for (const index of [0, 1]) {
+    test(`combat rejects malformed UTF-8 despite matching source hashes and summary ${index}`, t => {
+        const { options, fixture } = combatInputs(t);
+        const row = fixture.scoreRecords[index];
+        const bytes = options.sourceEvidence.get(row).bytes;
+        const at = bytes.indexOf(index ? 'Score' : 'untrusted-a');
+        assert(at > 0);
+        bytes[at] = 255;
+        row.responseFingerprint = row.outputFingerprint = sha256(bytes);
+        row.fingerprint = options.scoreFingerprints[index] = scoreSourceFingerprint(row.sourceKey, bytes);
+        Object.assign(row, validateScoreBody(row.kind, bytes));
+        assert.equal(row.validation.json, 'malformed');
+        assert.throws(() => correlateLoadedCombat(options), /invalid-score-source/);
+    });
+}
+
+test('combat binds each diagnostic and snapshot to the original console response', t => {
+    const { options, log } = combatInputs(t);
+    const attempt = log.otherEntries[1];
+    const original = attempt.raw;
+    attempt.raw = JSON.stringify({ ...JSON.parse(original), returnCode: -9 });
+    assert.throws(() => correlateLoadedCombat(options), /log-response/);
+    attempt.raw = original;
+    const loaded = options.logEvidence.get(log);
+    const jsonl = loaded.bytes;
+    loaded.bytes = Buffer.from(jsonl.toString().replace('"fatigue":0', '"fatigue":1'));
+    log.outputFingerprint = sha256(loaded.bytes);
+    assert.throws(() => correlateLoadedCombat(options), /log-response/);
+    loaded.bytes = jsonl;
+    log.outputFingerprint = sha256(jsonl);
+    loaded.responseBytes[0] ^= 1;
+    assert.throws(() => correlateLoadedCombat(options), /log-response/);
+});
+
+test('detached diagnostics alone never receive verified response provenance', t => {
+    const { options, log } = combatInputs(t);
+    delete options.logEvidence.get(log).responseBytes;
+    const r = correlateLoadedCombat(options);
+    assert.equal(r.provenance.kind, 'unverified-diagnostics');
+    assert.equal(r.status, 'unresolved');
+    assert.equal(r.summary.correlatedTicks, 0);
+});
+
+test('combat checks the log request tick and chunk membership', t => {
+    const { options, log } = combatInputs(t);
+    log.requestedTick = 1;
+    assert.throws(() => correlateLoadedCombat(options), /log-request/);
+    log.sourceKey = log.sourceKey.replace(/2$/, '1');
+    assert.throws(() => correlateLoadedCombat(options), /log-request/);
+});
+
+test('malformed UTF-8 cannot be hidden behind a matching raw console fingerprint', t => {
+    const { options, log } = combatInputs(t);
+    const bytes = options.logEvidence.get(log).responseBytes;
+    const at = bytes.indexOf('escort-approach');
+    assert(at > 0);
+    bytes[at] = 255;
+    log.fingerprint = options.fingerprints[0] = sha256(bytes);
+    assert.throws(() => correlateLoadedCombat(options), /utf-8/i);
+});
+
+test('combat rejects a declared closure larger than its available evidence even when totals agree', t => {
+    const { options, log } = combatInputs(t);
+    const w = log.otherEntries.at(-1);
+    const closure = JSON.parse(w.raw);
+    closure.counts['membership-change'] = 1;
+    w.raw = JSON.stringify({ ...closure, recordCount: 5, sequence: 5, recordId: '1:5', lastSequence: 4 });
+    assert.throws(() => correlateLoadedCombat(options), /coverage-count/);
+});
+
+for (const n of [-1, 3.5, 5, 100001, 2 ** 32]) {
+    test(`combat refuses an invalid coverage declaration before expansion: ${n}`, t => {
+        const { options, log } = combatInputs(t);
+        const w = log.otherEntries.at(-1);
+        w.raw = JSON.stringify({ ...JSON.parse(w.raw), recordCount: n, sequence: n,
+            recordId: '1:' + n, lastSequence: n - 1 });
+        assert.throws(() => correlateLoadedCombat(options), /coverage-count/);
+    });
+}
+
+test('shared coverage summarizer guards untrusted counts without allocating the declared span', () => {
+    const closure = actionDiagnostics(1, 'p1').at(-1);
+    closure.recordCount = 2 ** 32;
+    assert.throws(() => summarizeDiagnosticCoverage([], [{ key: 'closure', entry: closure }]), /coverage-count/);
+});
 
 function snapshotBytes(directory) {
     return Object.fromEntries(fs.readdirSync(directory).sort().map(name => {

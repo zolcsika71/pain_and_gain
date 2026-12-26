@@ -2,6 +2,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {
     canonical,
+    matchesIdAliases,
+    matchesReplayId,
+    parseUniqueJson,
     scoreCoverageMatches,
     scoreSourceFingerprint,
     sha256,
@@ -95,7 +98,7 @@ function scoreRecordProblem(record, replayId) {
     return null;
 }
 
-function validateSource(record, sourceEvidence, add) {
+export function validateSource(record, sourceEvidence, add, preflight) {
     const ref = { path: 'replay_logs/manifest.json', scoreFingerprint: record?.fingerprint ?? null };
     const problem = scoreRecordProblem(record, record?.replayId);
     if (problem) {
@@ -120,6 +123,14 @@ function validateSource(record, sourceEvidence, add) {
     }
     add('score.output-hash', 'pass', [outputRef], 'Managed score source hashes match the manifest.',
         { responseFingerprint, bytes: loaded.bytes.length });
+    let value = null, text;
+    try { text = new TextDecoder('utf-8', { fatal: true }).decode(loaded.bytes); }
+    catch { /* The general score report retains malformed source summaries. */ }
+    if (text !== undefined) {
+        try { value = (preflight ? parseUniqueJson : JSON.parse)(text); }
+        catch (error) { if (!(error instanceof SyntaxError)) throw error; }
+    }
+    if (preflight) preflight(value);
     const recomputed = validateScoreBody(record.kind, loaded.bytes, responseFingerprint);
     const coverageMatches = scoreCoverageMatches(record.coverage, recomputed.coverage);
     const validationMatches = canonical(record.validation) === canonical(recomputed.validation);
@@ -131,8 +142,6 @@ function validateSource(record, sourceEvidence, add) {
     }
     add('score.stored-summary', 'pass', [ref, outputRef],
         'Stored score coverage and validation match exact-byte recomputation.');
-    let value = null;
-    try { value = JSON.parse(loaded.bytes.toString('utf8')); } catch { /* retained malformed source */ }
     return { record, bytes: loaded.bytes, value, recomputed, ref, outputRef };
 }
 
@@ -269,8 +278,8 @@ function makeSegments(source) {
         current.push({ frameIndex, gameTime: frame.gameTime, frame, canonicalFrame,
             normalized: normalizeFrameEvidence(frame),
             identity: hashParts(overlapDomain, canonicalFrame),
-            direct: directForFrame(source.recomputed.validation, frameIndex),
-            source: { path: `replay_logs/${source.record.outputPath}`,
+            direct: source.projection ? null : directForFrame(source.recomputed.validation, frameIndex),
+            source: { path: source.projection ? 'retained-projection' : `replay_logs/${source.record.outputPath}`,
                 scoreFingerprint: source.record.fingerprint, frameIndex, gameTime: frame.gameTime } });
     }
     finish();
@@ -523,6 +532,23 @@ function legacyIdentityRepresentations(value) {
     }));
 }
 
+// A projection may retain only some layers of the metadata envelope.
+// Check every surviving declaration against the independent replay binding.
+export function consistentMetadataIdentity(layers, replayId, currentUser) {
+    let index;
+    for (const layer of layers) {
+        if (!plainObject(layer) || !matchesReplayId(layer, replayId) || !matchesIdAliases(layer, replayId) ||
+            (Object.hasOwn(layer, 'user') && layer.user !== currentUser) ||
+            (Object.hasOwn(layer, 'currentUser') && layer.currentUser !== currentUser)) return false;
+        if (!Object.hasOwn(layer, 'firstPlayerIndex')) continue;
+        if (![0, 1].includes(layer.firstPlayerIndex) || (index !== undefined && index !== layer.firstPlayerIndex)) {
+            return false;
+        }
+        index = layer.firstPlayerIndex;
+    }
+    return true;
+}
+
 function nestedMetadataIdentity(value, replayId) {
     const wrapper = value?.game;
     if (!plainObject(wrapper) || !Object.hasOwn(wrapper, 'user') && !Object.hasOwn(wrapper, 'users') &&
@@ -535,21 +561,19 @@ function nestedMetadataIdentity(value, replayId) {
         ![0, 1].includes(wrapper.game?.firstPlayerIndex)) {
         return { status: 'unknown', reason: 'unsupported-shape' };
     }
-    // Legacy bodies may omit these IDs; any present ID must agree with the
-    // already hash-verified source's exact request/record identity.
-    if ([wrapper, wrapper.game].some(item => Object.hasOwn(item, '_id') && item._id !== replayId ||
-        Object.hasOwn(item, 'id') && item.id !== replayId)) {
+    if (!consistentMetadataIdentity([value, wrapper, wrapper.game], replayId, currentUser)) {
         return { status: 'conflicting', reason: 'match-identity-disagrees' };
     }
     const nestedId = item => {
         if (!plainObject(item) || typeof item._id !== 'string' || !item._id.length) return null;
-        if (Object.hasOwn(item, 'id') && (typeof item.id !== 'string' || item.id !== item._id)) return null;
+        if (!matchesReplayId(item, replayId) || !matchesIdAliases(item, item._id)) return null;
         return item._id;
     };
     const userIds = users.map(nestedId);
     const codeEntries = codes.map(item => {
         const id = nestedId(item);
-        return id && typeof item.user === 'string' && item.user.length &&
+        return id && (!Object.hasOwn(item, 'codeId') || item.codeId === id) &&
+            typeof item.user === 'string' && item.user.length &&
             (!Object.hasOwn(item, 'version') || nonnegativeInteger(item.version)) ?
             { id, user: item.user, ...(Object.hasOwn(item, 'version') ? { version: item.version } : {}) } : null;
     });
@@ -578,7 +602,7 @@ function nestedMetadataIdentity(value, replayId) {
         opponentSlot: oursSlot === 'player1' ? 'player2' : 'player1', slotUsers, slotCodes };
 }
 
-function establishMetadataIdentity(sources, add) {
+export function establishMetadataIdentity(sources, add) {
     const entries = sources.filter(source => source.record.kind === 'game-metadata').map(source => {
         const { slotCodes, ...result } = nestedMetadataIdentity(source.value, source.record.replayId);
         return { result, slotCodes, source: source.outputRef };
@@ -717,7 +741,7 @@ function compareFrameSnapshot(frame, snapshot) {
     return { comparisons, conflicts };
 }
 
-function establishAlignment(groups, timelines, snapshots, add, fullDetail) {
+function establishAlignment(groups, timelines, snapshots, add, fullDetail, onCandidate) {
     const groupResults = [];
     const snapshotTicks = [...snapshots.keys()].sort((a, b) => a - b);
     for (const group of groups) {
@@ -766,6 +790,7 @@ function establishAlignment(groups, timelines, snapshots, add, fullDetail) {
             }
             const candidate = { offset, matchedTimes: contributors.length, comparisonCount,
                 firstGameTime, lastGameTime, contributors };
+            onCandidate?.(candidate);
             if (fullDetail) candidates.push(candidate);
             else {
                 candidateSummary.count++;
@@ -814,6 +839,62 @@ function establishAlignment(groups, timelines, snapshots, add, fullDetail) {
                 'Selected evidence does not establish exactly one tick offset.', result,
         contributorBuildIds.length ? contributorBuildIds : [null]);
     return result;
+}
+
+// Combat needs both ends of a transition. Keep the existing score offset
+// search and duplicate rules, but never let a gap lend alignment to a run.
+export function alignCombatSegments(sources, snapshots) {
+    const quiet = () => {};
+    const segments = sources.flatMap(makeSegments);
+    const identities = new Map();
+    for (const { frames } of segments) for (const frame of frames) {
+        const prior = identities.get(frame.gameTime);
+        identities.set(frame.gameTime, prior === undefined || prior === frame.identity ? frame.identity : null);
+    }
+    const runs = [];
+    for (const group of establishGroups(segments, quiet).groups) {
+        let run;
+        for (const item of groupTimeline(group, quiet)) {
+            if (!run || item.gameTime !== run.at(-1).gameTime + 1) {
+                run = [];
+                runs.push({ group, run });
+            }
+            run.push(item);
+        }
+    }
+    const observations = [];
+    let previous;
+    for (const tick of [...snapshots.keys()].sort((a, b) => a - b)) {
+        if (tick !== previous + 1) observations.push(new Map());
+        observations.at(-1).set(tick, snapshots.get(tick));
+        previous = tick;
+    }
+
+    const results = [];
+    for (const { group, run } of runs) {
+        const blocked = group.rejectedComponent ? 'ambiguous-overlap-bridge' :
+            run.some(item => identities.get(item.gameTime) === null) ? 'conflicting-overlap' : null;
+        const base = { groupId: group.id, run };
+        const reasons = new Set();
+        const start = results.length;
+        if (blocked) reasons.add(blocked);
+        else for (const span of observations) {
+            // Retain every viable range, including alternatives suppressed by
+            // the compact score report. Never compare across an observation gap.
+            const candidates = [];
+            const result = establishAlignment([group], new Map([[group.id, run]]), span, quiet, false,
+                ({ offset, firstGameTime, lastGameTime }) =>
+                    candidates.push({ offset, firstGameTime, lastGameTime })).groups[0];
+            if (!candidates.length) {
+                for (const reason of result.blockedBy) reasons.add(reason);
+                continue;
+            }
+            results.push({ ...base, offset: result.offset, blockedBy: result.blockedBy, candidates });
+        }
+        if (results.length === start) results.push({ ...base, offset: null, candidates: [],
+            blockedBy: reasons.size ? [...reasons].sort() : ['insufficient-comparisons'] });
+    }
+    return results;
 }
 
 function buildAssociation(alignment, add) {

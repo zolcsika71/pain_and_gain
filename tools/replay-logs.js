@@ -32,6 +32,48 @@ export const canonical = value => JSON.stringify(value, (_, item) =>
     item && typeof item === 'object' && !Array.isArray(item)
         ? Object.fromEntries(Object.keys(item).sort().map(key => [key, item[key]]))
         : item);
+
+// Inspect the original tokens while leaving syntax validation to JSON.parse.
+// Compare decoded names so escaped spellings cannot conceal a duplicate.
+export function parseUniqueJson(text) {
+    const delimiters = /["{}\[\]]/g;
+    const quoted = /["\\]/g;
+    const property = /[ \t\r\n]*:/y;
+    const containers = [];
+    for (let token; (token = delimiters.exec(text));) {
+        switch (token[0]) {
+        case '{':
+            containers.push(new Set());
+            break;
+        case '[':
+            containers.push(null);
+            break;
+        case ']':
+        case '}':
+            containers.pop();
+            break;
+        case '"': {
+            quoted.lastIndex = delimiters.lastIndex;
+            let end;
+            while ((end = quoted.exec(text)) && end[0] === '\\') quoted.lastIndex++;
+            if (!end) return JSON.parse(text); // Unterminated string.
+            delimiters.lastIndex = quoted.lastIndex;
+            property.lastIndex = quoted.lastIndex;
+            const keys = containers.at(-1);
+            if (keys && property.test(text)) {
+                const key = JSON.parse(text.slice(token.index, quoted.lastIndex));
+                if (keys.has(key)) {
+                    JSON.parse(text); // Preserve SyntaxError for ordinary non-JSON console text.
+                    throw new Error('duplicate-json-key');
+                }
+                keys.add(key);
+            }
+            break;
+        }
+        }
+    }
+    return JSON.parse(text);
+}
 const mapContent = map => `${canonical(map)}\n`;
 // Only the saved map's top-level checksum is metadata; nested fields remain payload.
 export const mapPayload = map => {
@@ -48,14 +90,41 @@ const actionDiagnosticTypes = ['action-decision', 'action-attempt'];
 const actionCoveredTypes = [...membershipDiagnosticTypes, ...actionDiagnosticTypes];
 const cpuDiagnosticTypes = ['runtime-cpu'];
 const currentCoveredTypes = [...actionCoveredTypes, ...cpuDiagnosticTypes];
+export const isClosureDiagnosticType = type => type === 'evidence-coverage' || currentCoveredTypes.includes(type);
 const retainedDiagnosticTypes = [...currentCoveredTypes, 'evidence-coverage',
     'flag-allocation', 'healer-escort'];
+export const isRetainedDiagnosticType = type => type === 'game-state' || type === 'map-state' ||
+    retainedDiagnosticTypes.includes(type);
+export const replayChunkContains = (tick, end) => Number.isSafeInteger(tick) &&
+    tick >= (end === 0 ? 0 : Math.floor((end - 1) / 100) * 100 + 1) && tick <= end;
+export const matchesReplayId = (entry, replayId) => entry?.replayId === undefined || entry.replayId === replayId;
+export function matchesDiagnosticReplay(entry, replayId) {
+    if (!matchesReplayId(entry, replayId)) return false;
+    if (entry?.type === 'action-attempt') return matchesReplayId(entry.target, replayId);
+    if (entry?.type === 'action-decision' && Array.isArray(entry.actions)) {
+        return entry.actions.every(a => matchesReplayId(a, replayId) && matchesReplayId(a?.target, replayId));
+    }
+    return true;
+}
+
+export const matchesIdAliases = (item, id) =>
+    (!Object.hasOwn(item, 'id') || item.id === id) && (!Object.hasOwn(item, '_id') || item._id === id);
+export const hasCreepFields = c => ['body', 'activeBodyParts', 'fatigue', 'actionLog']
+    .some(field => Object.hasOwn(c, field));
+export const compatibleCreepIdentity = c =>
+    (!Object.hasOwn(c, 'type') || c.type === 'creep') &&
+    (!Object.hasOwn(c, 'prototypeName') || c.prototypeName === 'Creep') &&
+    matchesIdAliases(c, c.id ?? c._id);
+export const compatibleFlagIdentity = f =>
+    (!Object.hasOwn(f, 'type') || f.type === 'flag' || f.type === 'ScoreFlag') &&
+    (!Object.hasOwn(f, 'prototypeName') || f.prototypeName === 'ScoreFlag') &&
+    !hasCreepFields(f) && matchesIdAliases(f, f.id ?? f._id);
 const evidenceCountKeys = [...actionCoveredTypes,
     'movement-decisions', 'healing-decisions', 'combat-decisions'];
 const channels = ['movement', 'healing', 'combat'];
 const phaseOrder = new Map(['before-actions', 'movement', 'tactics', 'after-actions']
     .map((phase, index) => [phase, index]));
-const actionMethods = ['move', 'moveTo', 'heal', 'rangedHeal', 'attack', 'rangedAttack'];
+const actionMethods = ['move', 'moveTo', 'heal', 'rangedHeal', 'attack', 'rangedAttack', 'rangedMassAttack'];
 const targetKinds = ['creep', 'score-flag', 'position', 'game-object', 'unknown'];
 const roles = ['melee', 'ranged', 'healer', 'scout', 'mixed', 'unclassifiable'];
 const presences = ['present', 'missing', 'dead'];
@@ -63,6 +132,10 @@ const membershipChangeOrder = ['member-added', 'assignment', 'presence', 'capabi
 const reasonToken = value => typeof value === 'string' && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value);
 const positiveInteger = value => Number.isSafeInteger(value) && value > 0;
 const nonnegativeInteger = value => Number.isSafeInteger(value) && value >= 0;
+// Only the closing record itself can occupy sequence 100,000.
+const coverageLimit = 100_000;
+const validCoveredSequence = entry => nonnegativeInteger(entry.sequence) && entry.sequence < coverageLimit &&
+    entry.recordId === `${entry.tick}:${entry.sequence}`;
 
 function validPartCounts(value, nullable = false) {
     if (nullable && value === null) return true;
@@ -84,7 +157,7 @@ function validMember(member) {
 function validMembershipEnvelope(entry, type) {
     return entry?.type === type && entry.formatVersion === 1 && validBuildId(entry.buildId) &&
         positiveInteger(entry.tick) && entry.phase === 'before-actions' &&
-        nonnegativeInteger(entry.sequence) && entry.recordId === `${entry.tick}:${entry.sequence}` &&
+        validCoveredSequence(entry) &&
         positiveInteger(entry.epoch);
 }
 
@@ -152,7 +225,7 @@ function validActionEnvelope(entry, type) {
     const phase = entry?.channel === 'movement' ? 'movement' : 'tactics';
     return entry?.type === type && entry.formatVersion === 1 && validBuildId(entry.buildId) &&
         positiveInteger(entry.tick) && channels.includes(entry.channel) && entry.phase === phase &&
-        nonnegativeInteger(entry.sequence) && entry.recordId === `${entry.tick}:${entry.sequence}` &&
+        validCoveredSequence(entry) &&
         typeof entry.actorId === 'string' && entry.actorId.length > 0;
 }
 
@@ -166,11 +239,17 @@ function validTarget(target) {
 function validMethodForChannel(method, channel) {
     return actionMethods.includes(method) && (channel === 'movement' ? ['move', 'moveTo'].includes(method)
         : channel === 'healing' ? ['heal', 'rangedHeal'].includes(method)
-            : ['attack', 'rangedAttack'].includes(method));
+            : ['attack', 'rangedAttack', 'rangedMassAttack'].includes(method));
 }
 
-function validActionTarget(method, target) {
-    return validTarget(target) && (method !== 'move' || target.kind === 'position' && target.id === null &&
+function validActionTarget(action) {
+    const { method, target } = action;
+    // Historical zero-argument mass calls record the actor's cell as an origin.
+    // The analyzer checks that origin against the compatible pre-action actor.
+    if (method === 'rangedMassAttack' && (Object.hasOwn(action, 'args') || Object.hasOwn(action, 'arguments') ||
+        !target || Object.keys(target).length !== 4)) return false;
+    return validTarget(target) && (!['move', 'rangedMassAttack'].includes(method) ||
+        target.kind === 'position' && target.id === null &&
         target.x >= 0 && target.y >= 0 && target.x < 100 && target.y < 100);
 }
 
@@ -181,7 +260,7 @@ export function validActionDecision(entry) {
         (entry.outcome === 'selected' ? entry.actions.length === 0 : entry.actions.length !== 0)) return false;
     return entry.actions.every((action, index) => action && typeof action === 'object' &&
         !Array.isArray(action) && action.actionId === `${entry.decisionId}#${index}` &&
-        validMethodForChannel(action.method, entry.channel) && validActionTarget(action.method, action.target));
+        validMethodForChannel(action.method, entry.channel) && validActionTarget(action));
 }
 
 export function validActionAttempt(entry) {
@@ -190,14 +269,14 @@ export function validActionAttempt(entry) {
     return validActionEnvelope(entry, 'action-attempt') &&
         typeof entry.decisionId === 'string' && /^\d+:\d+$/.test(entry.decisionId) &&
         entry.decisionId.startsWith(`${entry.tick}:`) && actionMatch?.[1] === entry.decisionId &&
-        validMethodForChannel(entry.method, entry.channel) && validActionTarget(entry.method, entry.target) &&
+        validMethodForChannel(entry.method, entry.channel) && validActionTarget(entry) &&
         (entry.returnCode === null || Number.isSafeInteger(entry.returnCode));
 }
 
 export function validCpuSample(entry) {
     return entry?.type === 'runtime-cpu' && entry.formatVersion === 1 &&
         validBuildId(entry.buildId) && positiveInteger(entry.tick) && entry.phase === 'after-actions' &&
-        nonnegativeInteger(entry.sequence) && entry.recordId === `${entry.tick}:${entry.sequence}` &&
+        validCoveredSequence(entry) &&
         nonnegativeInteger(entry.elapsedNs) && positiveInteger(entry.limitNs) &&
         entry.limitKind === (entry.tick === 1 ? 'first-tick' : 'ordinary-tick') &&
         entry.unit === 'nanoseconds';
@@ -213,7 +292,8 @@ export function validCoverage(entry) {
             (entry.formatVersion === 2 && cpuEvidence)) ||
         !validBuildId(entry.buildId) || !positiveInteger(entry.tick) || entry.phase !== 'after-actions' ||
         !nonnegativeInteger(entry.sequence) || entry.recordId !== `${entry.tick}:${entry.sequence}` ||
-        !nonnegativeInteger(entry.recordCount) || entry.sequence !== entry.recordCount ||
+        !nonnegativeInteger(entry.recordCount) || entry.recordCount > coverageLimit ||
+        entry.sequence !== entry.recordCount ||
         entry.closed !== true || !Array.isArray(entry.coveredTypes) ||
         !entry.counts || typeof entry.counts !== 'object' || Array.isArray(entry.counts) ||
         canonical(Object.keys(entry.counts).sort()) !== canonical([...expectedCountKeys].sort()) ||
@@ -227,6 +307,13 @@ export function validCoverage(entry) {
 }
 
 export function summarizeDiagnosticCoverage(gameStateLines, diagnostics) {
+    let remainingGapEntries = coverageLimit;
+    for (const { entry } of diagnostics) {
+        if (entry.type === 'evidence-coverage' &&
+            (!nonnegativeInteger(entry.recordCount) || entry.recordCount > coverageLimit)) {
+            throw new Error('invalid-coverage-count');
+        }
+    }
     const gameTicks = gameStateLines.map(line => JSON.parse(line).tick);
     const diagnosticTicks = diagnostics.map(item => item.entry.tick);
     const ticks = [...new Set([...gameTicks, ...diagnosticTicks])].sort((a, b) => a - b);
@@ -283,7 +370,8 @@ export function summarizeDiagnosticCoverage(gameStateLines, diagnostics) {
         }
         const preceding = unique.filter(entry => entry.type !== 'evidence-coverage');
         const actualSequences = [...new Set(preceding.map(entry => entry.sequence))].sort((a, b) => a - b);
-        const expectedSequences = Array.from({ length: closure.recordCount }, (_, index) => index);
+        const contiguous = actualSequences.length === closure.recordCount &&
+            actualSequences.every((sequence, index) => sequence === index);
         const closureTypes = closure.coveredTypes.includes('runtime-cpu')
             ? currentCoveredTypes : actionCoveredTypes;
         const actualCounts = Object.fromEntries(closureTypes.map(type =>
@@ -335,9 +423,12 @@ export function summarizeDiagnosticCoverage(gameStateLines, diagnostics) {
             }
         }
         summary.correlationIssues.push(...tickIssues);
-        const structuralProblem = canonical(actualSequences) !== canonical(expectedSequences) ||
-            countMismatch || conflict;
+        const structuralProblem = !contiguous || countMismatch || conflict;
         if (structuralProblem) {
+            // Preserve legacy gap details, with a bound across the entire report.
+            if (closure.recordCount > remainingGapEntries) throw new Error('excessive-coverage-count');
+            remainingGapEntries -= closure.recordCount;
+            const expectedSequences = Array.from({ length: closure.recordCount }, (_, index) => index);
             summary.gaps.push({ tick, expectedSequences, actualSequences, countMismatch });
         }
         if (structuralProblem || tickIssues.length) continue;
@@ -470,7 +561,8 @@ export function parseCacheEntry(bytes, { maxDecodedBytes = 100_000_000, maxTickS
 
 // Already-decoded bytes have no embedded request identity or frame integrity.
 // The caller supplies the declared key; never manufacture a cache envelope.
-export function parseDecodedConsoleJson(bytes, { key, maxDecodedBytes = 8_388_608, maxTickSpan = null } = {}) {
+export function parseDecodedConsoleJson(bytes, { key, maxDecodedBytes = 8_388_608, maxTickSpan = null,
+    uniqueKeys = false } = {}) {
     if (!Buffer.isBuffer(bytes) || !Number.isSafeInteger(maxDecodedBytes) || maxDecodedBytes < 1 ||
         maxDecodedBytes > 100_000_000 || maxTickSpan !== null && (!Number.isSafeInteger(maxTickSpan) || maxTickSpan < 1))
         throw new Error('Invalid parser limits');
@@ -480,18 +572,40 @@ export function parseDecodedConsoleJson(bytes, { key, maxDecodedBytes = 8_388_60
     let body;
     try { body = new TextDecoder('utf-8', {fatal:true}).decode(bytes); }
     catch { return issue('malformed', 'Invalid decoded-console UTF-8'); }
-    const parsed = parseConsoleBody(body, key, match, maxTickSpan);
-    if (parsed.kind === 'log' && [...parsed.gameState, ...parsed.otherEntries.map(e => e.raw)].some(raw => {
-        try { const e = JSON.parse(raw); return e?.replayId !== undefined && e.replayId !== parsed.replayId; }
-        catch { return false; }
-    })) return issue('malformed', 'Conflicting declared replay identity');
+    const parsed = parseConsoleBody(body, key, match, maxTickSpan, uniqueKeys ? parseUniqueJson : JSON.parse);
     return parsed.kind === 'log' ? {...parsed, keyBinding: 'caller-declared'} : parsed;
 }
 
-function parseConsoleBody(body, key, match, maxTickSpan) {
+// Read complete string tokens even when the surrounding JSON is malformed.
+// Decoding both names and values preserves JSON's equivalent escape spellings,
+// without treating a quoted console example as a diagnostic object.
+function malformedDiagnostic(text) {
+    // Diagnostics are object records. A prose prefix can introduce an example.
+    if (!/^\s*\{/.test(text)) return false;
+    const tokens = /"(?:\\.|[^"\\])*"|[{}\[\]]/g;
+    let depth = 0;
+    for (let token; (token = tokens.exec(text));) {
+        if (token[0] === '{' || token[0] === '[') { depth++; continue; }
+        if (token[0] === '}' || token[0] === ']') {
+            if (--depth === 0) break;
+            continue;
+        }
+        if (depth !== 1) continue; // Nested examples do not declare the outer type.
+        const colon = /^[ \t\r\n]*:[ \t\r\n]*/.exec(text.slice(tokens.lastIndex));
+        if (!colon) continue;
+        try {
+            if (JSON.parse(token[0]) !== 'type') continue;
+            const value = /^"(?:\\.|[^"\\])*"/.exec(text.slice(tokens.lastIndex + colon[0].length));
+            if (value && isRetainedDiagnosticType(JSON.parse(value[0]))) return true;
+        } catch { /* Invalid string tokens cannot declare a recognized type. */ }
+    }
+    return false;
+}
+
+function parseConsoleBody(body, key, match, maxTickSpan, parseJson = JSON.parse) {
     let response;
     try {
-        response = JSON.parse(body);
+        response = parseJson(body);
     } catch (error) {
         return issue('malformed', `Invalid response JSON for ${key}: ${error.message}`);
     }
@@ -511,13 +625,22 @@ function parseConsoleBody(body, key, match, maxTickSpan) {
             const sourceKey = lines.length === 1 ? entryKey : `${entryKey}:${part + 1}`;
             let parsed;
             try {
-                parsed = JSON.parse(line);
-            } catch {
-                if (/"type"\s*:\s*"(?:game-state|map-state|flag-allocation|healer-escort|membership-baseline|membership-change|action-decision|action-attempt|runtime-cpu|evidence-coverage)"/.test(line)) {
+                parsed = parseJson(line);
+            } catch (error) {
+                if (!(error instanceof SyntaxError)) return issue('malformed', error.message);
+                if (malformedDiagnostic(line)) {
                     return issue('malformed', `Malformed state entry ${sourceKey} for ${key}`);
                 }
                 otherEntries.push({ key: sourceKey, raw: line });
                 continue;
+            }
+            // Check the envelope before map extraction or diagnostic filtering.
+            if (!matchesDiagnosticReplay(parsed, match[1])) {
+                return issue('malformed', 'Conflicting declared replay identity');
+            }
+            if (isRetainedDiagnosticType(parsed?.type) &&
+                !replayChunkContains(parsed.tick, Number(match[2]))) {
+                return issue('malformed', `Out-of-chunk ${parsed.type} entry ${sourceKey} for ${key}`);
             }
             if (parsed?.type === 'map-state') {
                 const candidate = parsed.map;
@@ -678,7 +801,7 @@ function scoreItemsStatus(assessments) {
     return 'unavailable';
 }
 
-function summarizeScoreSegments(frames) {
+export function summarizeScoreSegments(frames) {
     const segments = [];
     let current = [];
     const finish = () => {
@@ -726,7 +849,7 @@ function normalizeStoredScoreGaps(gaps) {
     return ranges;
 }
 
-function normalizeStoredScoreCoverage(coverage) {
+export function normalizeStoredScoreCoverage(coverage) {
     if (!coverage || !Array.isArray(coverage.localSegments)) return coverage;
     return { ...coverage, localSegments: coverage.localSegments.map(segment => ({ ...segment,
         gaps: normalizeStoredScoreGaps(segment.gaps) })) };

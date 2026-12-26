@@ -132,6 +132,37 @@ function completeTick(tick, { baseline = false, actorX = tick, actorHits = 100 }
     });
 }
 
+test('mass uses the actor origin and ranged slot, including healing and weapon restrictions', t => {
+    for (const mode of ['valid', 'wrong-origin', 'broken', 'double', 'rangedHeal', 'heal', 'foreign']) {
+        const diagnostics = stream(1, api => {
+            api.baseline();
+            api.decision('movement', 'hold', 'hold-position');
+            if (['heal', 'rangedHeal'].includes(mode)) {
+                api.attempt(api.decision('healing', 'selected', 'support', [
+                    { method: mode, target: { kind: 'creep', id: 'actor', x: 1, y: 1 } },
+                ]), 0);
+            } else api.decision('healing', 'no-action', 'no-heal');
+            const actions = [{ method: 'rangedMassAttack',
+                target: { kind: 'position', id: null, x: mode === 'wrong-origin' ? 2 : 1, y: 1 } }];
+            if (mode === 'double') actions.push({ method: 'rangedAttack',
+                target: { kind: 'creep', id: 'enemy', x: 2, y: 1 } });
+            const d = api.decision('combat', 'selected', 'adjacent', actions);
+            actions.forEach((_, i) => api.attempt(d, i));
+        });
+        const state = gameState(1, 1);
+        if (mode === 'broken') state.creeps[0].activeBodyParts.ranged_attack = 0;
+        if (mode === 'foreign') state.creeps[0].my = false;
+        const f = workspace(t, [{ gameStates: [state], diagnostics }]);
+        const report = analyzeReplay({ root: f.root, replayId });
+        assert.equal(findings(report, 'action.mass-origin')[0]?.verdict,
+            mode === 'foreign' ? 'unknown' : mode === 'wrong-origin' ? 'fail' : 'pass', mode);
+        assert.equal(findings(report, 'action.command-compatibility')[0]?.verdict,
+            ['double', 'rangedHeal'].includes(mode) ? 'fail' : 'pass', mode);
+        if (mode === 'broken') assert.equal(findings(report, 'action.functioning-part')[0].verdict, 'fail');
+        if (mode === 'foreign') assert.equal(findings(report, 'action.actor-consistency')[0].verdict, 'fail');
+    }
+});
+
 test('direct route-step evidence is movement, preserves return semantics and rejects double movement',t=>{
     for(const double of [false,true]){
         const records=stream(1,api=>{

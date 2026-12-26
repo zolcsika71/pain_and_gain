@@ -7,8 +7,12 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
     canonical,
+    compatibleCreepIdentity,
+    compatibleFlagIdentity,
+    isClosureDiagnosticType,
     mapChecksum,
     mapPayload,
+    parseUniqueJson,
     sha256,
     summarizeDiagnosticCoverage,
     validActionAttempt,
@@ -28,13 +32,11 @@ const fingerprintPattern = /^[a-f0-9]{64}$/;
 const outputNamePattern = /^[a-f0-9]{24}(?:-[a-f0-9]{12,64}(?:-\d+)?)?\.jsonl$/;
 const mapNamePattern = /^pain_and_gain_map_\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z(?:-[a-f0-9]{12,64})?\.json$/;
 const sourceKeyPattern = /^1\/0\/https:\/\/arena\.screeps\.com\/api\/game\/([a-f0-9]{24})\/log\/\d+$/;
-const diagnosticTypes = new Set(['membership-baseline', 'membership-change',
-    'action-decision', 'action-attempt', 'runtime-cpu', 'evidence-coverage']);
 const allCoveredTypes = ['membership-baseline', 'membership-change',
     'action-decision', 'action-attempt'];
-const requiredPart = { move: 'move', moveTo: 'move', heal: 'heal', rangedHeal: 'heal',
-    attack: 'attack', rangedAttack: 'ranged_attack' };
-const maximumRange = { heal: 1, rangedHeal: 3, attack: 1, rangedAttack: 3 };
+export const requiredPart = Object.freeze({ move: 'move', moveTo: 'move', heal: 'heal', rangedHeal: 'heal',
+    attack: 'attack', rangedAttack: 'ranged_attack', rangedMassAttack: 'ranged_attack' });
+export const maximumRange = Object.freeze({ heal: 1, rangedHeal: 3, attack: 1, rangedAttack: 3 });
 
 const plainObject = value => value && typeof value === 'object' && !Array.isArray(value);
 const positiveInteger = value => Number.isSafeInteger(value) && value > 0;
@@ -212,27 +214,28 @@ function validPartCounts(value) {
         /^[a-z][a-z0-9_]*$/.test(part) && nonnegativeInteger(count));
 }
 
-function gameStateProblem(entry) {
+export function gameStateProblem(entry) {
     if (!plainObject(entry) || entry.type !== 'game-state' || !positiveInteger(entry.tick) ||
         entry.phase !== 'before-actions' ||
         !(entry.selectedFlagId === null || (typeof entry.selectedFlagId === 'string' && entry.selectedFlagId)) ||
         !Array.isArray(entry.creeps) || !Array.isArray(entry.flags) ||
         (Object.hasOwn(entry, 'buildId') && !validBuildId(entry.buildId))) return 'invalid envelope';
-    const creepIds = new Set();
+    const ids = new Set();
     for (const creep of entry.creeps) {
-        if (!plainObject(creep) || typeof creep.id !== 'string' || !creep.id || creepIds.has(creep.id) ||
+        if (!plainObject(creep) || !compatibleCreepIdentity(creep) ||
+            typeof creep.id !== 'string' || !creep.id || ids.has(creep.id) ||
             typeof creep.my !== 'boolean' || !Number.isSafeInteger(creep.x) || !Number.isSafeInteger(creep.y) ||
             !nonnegativeInteger(creep.hits) || !nonnegativeInteger(creep.hitsMax) || creep.hits > creep.hitsMax ||
             !nonnegativeInteger(creep.fatigue) || !validPartCounts(creep.activeBodyParts)) return 'invalid creep';
-        creepIds.add(creep.id);
+        ids.add(creep.id);
     }
-    const flagIds = new Set();
     for (const flag of entry.flags) {
-        if (!plainObject(flag) || typeof flag.id !== 'string' || !flag.id || flagIds.has(flag.id) ||
+        if (!plainObject(flag) || !compatibleFlagIdentity(flag) ||
+            typeof flag.id !== 'string' || !flag.id || ids.has(flag.id) ||
             !Number.isSafeInteger(flag.x) || !Number.isSafeInteger(flag.y) ||
             !['me', 'enemy', 'neutral'].includes(flag.owner) || typeof flag.effectType !== 'string' ||
             !Number.isFinite(flag.scorePerTick)) return 'invalid flag';
-        flagIds.add(flag.id);
+        ids.add(flag.id);
     }
     return null;
 }
@@ -375,8 +378,8 @@ function validateManifestRecord(state, record, manifestPath, active, registratio
         }
         let entry;
         try { entry = JSON.parse(item.raw); } catch { entry = null; }
-        const declared = diagnosticTypes.has(item.type);
-        const recognizedRaw = diagnosticTypes.has(entry?.type);
+        const declared = isClosureDiagnosticType(item.type);
+        const recognizedRaw = isClosureDiagnosticType(entry?.type);
         if (!declared && !recognizedRaw) continue;
         const entryRef = evidence(manifestPath, { fingerprint: record.fingerprint,
             otherEntryKey: item.key, recordId: entry?.recordId ?? null, tick: entry?.tick ?? null });
@@ -455,22 +458,25 @@ function validateMapEvidence(state, manifestPath, manifest, selected, mapEvidenc
         'Replay association build metadata is invalid or conflicts with selected records.',
     { associationBuildId: active.buildId ?? null, selectedBuildIds: selectedBuilds },
     selected.map(item => item.buildId ?? null));
-    const registration = manifest.maps.find(item => item?.id === active.mapId) ?? null;
-    if (!registration || registration.status !== 'validated' || registration.id !== registration.checksum ||
-        !fingerprintPattern.test(registration.checksum ?? '')) {
+    const registrations = manifest.maps.filter(item => item?.id === active.mapId);
+    const registration = registrations[0] ?? null;
+    if (!registration || !fingerprintPattern.test(registration.id ?? '') ||
+        typeof registration.file !== 'string' || !mapNamePattern.test(registration.file) ||
+        registrations.some(item => item.checksum !== registration.id ||
+            item.file !== registration.file || item.status !== 'validated')) {
         addFinding(state, 'map.registration', 'fail', [ref], 'Active map registration is invalid.');
         return { active, registration, map: null };
     }
     const loaded = mapEvidence[registration.file];
     const mapRef = evidence(`replay_logs/${registration.file}`, { mapId: registration.id });
-    if (loaded.error) {
-        addFinding(state, 'map.saved-file', 'fail', [mapRef], loaded.error);
+    if (!loaded || loaded.error) {
+        addFinding(state, 'map.saved-file', 'fail', [mapRef], loaded?.error ?? 'Saved map evidence is missing.');
         return { active, registration, map: null };
     }
     let map;
-    try { map = JSON.parse(loaded.bytes.toString('utf8')); }
+    try { map = parseUniqueJson(new TextDecoder('utf-8', { fatal: true }).decode(loaded.bytes)); }
     catch {
-        addFinding(state, 'map.saved-file', 'fail', [mapRef], 'Saved map is not valid JSON.');
+        addFinding(state, 'map.saved-file', 'fail', [mapRef], 'Saved map requires UTF-8 JSON with unique keys.');
         return { active, registration, map: null };
     }
     const recalculated = mapChecksum(map);
@@ -857,12 +863,13 @@ function analyzeMembership(state, merged, snapshots) {
     }
 }
 
-function attemptsCompatible(attempts) {
+export function attemptsCompatible(attempts) {
     const methods = attempts.map(item => item.entry.method);
     const count = method => methods.filter(item => item === method).length;
+    const ranged = count('rangedAttack') + count('rangedMassAttack');
     if (count('move') + count('moveTo') > 1 || count('heal') + count('rangedHeal') > 1 ||
-        count('attack') > 1 || count('rangedAttack') > 1) return false;
-    if (count('rangedHeal') && (count('attack') || count('rangedAttack'))) return false;
+        count('attack') > 1 || ranged > 1) return false;
+    if (count('rangedHeal') && (count('attack') || ranged)) return false;
     if (count('heal') && count('attack')) return false;
     return true;
 }
@@ -959,7 +966,14 @@ function analyzeActions(state, merged, snapshots) {
                         functioningCount: actor.activeBodyParts[part] ?? 0 },
                     [attempt.entry.buildId, snapshots.get(tick).buildId]);
             }
-            if (Object.hasOwn(maximumRange, attempt.entry.method)) {
+            if (attempt.entry.method === 'rangedMassAttack') {
+                const origin = attempt.entry.target;
+                const matches = actorUsable && actor.x === origin.x && actor.y === origin.y;
+                addFinding(state, 'action.mass-origin', !actorUsable ? 'unknown' : matches ? 'pass' : 'fail',
+                    snapshotItem ? [attempt.source, snapshotItem.source] : [attempt.source],
+                    'A zero-argument mass attack records only the acting creep’s pre-action position.',
+                    { tick, actorId: attempt.entry.actorId, origin }, [attempt.entry.buildId, snapshotItem?.buildId]);
+            } else if (Object.hasOwn(maximumRange, attempt.entry.method)) {
                 const target = attempt.entry.target.id === null ? null :
                     snapshot?.creeps.find(item => item.id === attempt.entry.target.id);
                 const targetAvailable = actorBuildMatches && target;
@@ -1052,7 +1066,13 @@ function analyzeObservedChanges(state, snapshots, movement) {
     }
 }
 
+function supportedManifest(manifest) {
+    return plainObject(manifest) && manifest.version === 2 && Array.isArray(manifest.maps) &&
+        Array.isArray(manifest.replays) && Array.isArray(manifest.records);
+}
+
 function analysisSession({replayId, fingerprints, reportMode = 'full', localBuildId: localId, logicalManifest: manifest, mapEvidence}) {
+    if (!supportedManifest(manifest)) throw new Error('unsupported-manifest-version-or-shape');
     const manifestPath = 'replay_logs/manifest.json';
     const state = {replayId, reportMode, localId, selectedBuildIds: [],
         selectedFingerprints: fingerprints ?? [], findings: [], compactFindings: new Map(),
@@ -1156,15 +1176,35 @@ export function analyzeLoadedScoreReplay({replayId,scoreFingerprints,reportMode=
 }
 
 // One detached combined input. Loading/transport validation completes before entry.
-export function analyzeLoadedCombinedReplay({replayId,fingerprints,scoreFingerprints,
-    reportMode='full',localBuildId=null,logicalManifest,mapEvidence,logEvidence,sourceEvidence}) {
+function loadedSession({replayId,fingerprints,reportMode='full',localBuildId=null,
+    logicalManifest,mapEvidence,logEvidence}) {
     const session=analysisSession({replayId,fingerprints,reportMode,localBuildId,logicalManifest,mapEvidence});
     const requested=new Set(fingerprints);
     for(const record of logicalManifest.records.filter(r=>r?.replayId===replayId&&requested.has(r.fingerprint))) {
         if(!logEvidence.has(record))throw new Error('Combined log evidence is incomplete');
         session.acceptRecord(record,logEvidence.get(record));
     }
-    return finishScoreReport(session,localBuildId,analyzeLoadedScoreEvidence,
+    return session;
+}
+
+export function verifiedCombatLogs(options) {
+    const { state, snapshots, merged } = loadedSession({ ...options, reportMode: 'compact' }).finishForScores();
+    if (state.summary.fail) throw new Error('incompatible-log-evidence');
+    const actions = [], completeActionTicks = new Set();
+    for (const [tick, items] of merged.byTick) {
+        if (!merged.complete.has(tick) ||
+            !allCoveredTypes.every(type => merged.closures.get(tick)?.coveredTypes.includes(type))) continue;
+        completeActionTicks.add(tick);
+        for (const { entry } of items) {
+            if (['action-decision', 'action-attempt'].includes(entry.type)) actions.push(entry);
+        }
+    }
+    return { states: [...snapshots.values()].map(item => item.entry), actions, completeActionTicks };
+}
+
+export function analyzeLoadedCombinedReplay(options) {
+    const { replayId, scoreFingerprints, reportMode='full', localBuildId=null, logicalManifest, sourceEvidence } = options;
+    return finishScoreReport(loadedSession(options),localBuildId,analyzeLoadedScoreEvidence,
         {manifest:logicalManifest,replayId,scoreFingerprints,reportMode,sourceEvidence});
 }
 
@@ -1212,8 +1252,7 @@ export function analyzeReplay({ root = projectRoot, replayId, fingerprints, scor
         addFinding(state, 'manifest.schema', 'fail', [evidence(manifestPath)], 'Manifest is not valid JSON.');
         return finalReport(state, localId, [null]);
     }
-    if (!plainObject(manifest) || manifest.version !== 2 || !Array.isArray(manifest.maps) ||
-        !Array.isArray(manifest.replays) || !Array.isArray(manifest.records)) {
+    if (!supportedManifest(manifest)) {
         addFinding(state, 'manifest.schema', 'fail', [evidence(manifestPath)],
             'Only manifest version 2 with maps, replays, and records arrays is supported.');
         return finalReport(state, localId, [null]);
