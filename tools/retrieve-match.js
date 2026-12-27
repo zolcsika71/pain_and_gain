@@ -9,8 +9,8 @@ import { isolatedSession, origin } from './arena-retrieval-session.js';
 import { summarizeDiagnosticCoverage, validateScoreBody, mapChecksum } from './replay-logs.js';
 
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
-const fingerprintDomain = 'explicit-match-http-v1-url-and-body-sha256';
-const fingerprint = (url, bodySha256) => sha(`${fingerprintDomain}\0${url}\0${bodySha256}`);
+export const fingerprintDomain = 'explicit-match-http-v1-url-and-body-sha256';
+export const fingerprint = (url, bodySha256) => sha(`${fingerprintDomain}\0${url}\0${bodySha256}`);
 const json = value => `${JSON.stringify(value, null, 2)}\n`;
 const now = () => new Date().toISOString();
 const idPattern = /^[a-f0-9]{24}$/;
@@ -126,6 +126,23 @@ export function validateResponse(spec, body, status, expected, authenticated) {
     } catch (error) {
         return { status: 'invalid', reason: error instanceof RetrievalError ? error.code : 'unsupported-evidence-shape' };
     }
+}
+
+export function retrievalSummary(ledger) {
+    const selected = ledger.plan.map(spec => ledger.requests[spec.key]);
+    const buildIds = [...new Set(selected.flatMap(item => item.coverage?.buildIds ?? []))];
+    const mapChecksums = [...new Set(selected.flatMap(item => item.coverage?.mapChecksums ?? []))];
+    const coverage = {
+        requiredRequests: ledger.plan.length, successfulRequests: selected.filter(item => item.success).length,
+        unresolvedRequests: selected.filter(item => !item.success).map(item => item.spec.key),
+        runtimeLabels: [...new Set(selected.flatMap(item => item.coverage?.runtimeLabels ?? []))].sort((a, b) => a - b),
+        closedRuntimeLabels: [...new Set(selected.flatMap(item => item.coverage?.diagnosticCoverage?.completeTicks ?? []))].sort((a, b) => a - b),
+        replaySegments: selected.flatMap(item => item.spec.kind === 'replay' ? item.coverage?.coverage?.localSegments ?? [] : []),
+        buildIds, mapChecksums,
+    };
+    const outcome = selected.every(item => item.success) && buildIds.length <= 1 && mapChecksums.length <= 1
+        ? 'retrieved-all-planned-responses' : 'partial';
+    return { coverage, outcome };
 }
 
 export async function retrieveMatch({ matchId, output, account, codeId = null, codeVersion = null,
@@ -278,19 +295,7 @@ export async function retrieveMatch({ matchId, output, account, codeId = null, c
         if (ledger.identity.hasReplay !== true) throw new RetrievalError('replay-unavailable');
         ledger.plan = requestPlan(ledger.identity.duration); save();
         for (const spec of ledger.plan.slice(1)) await ensure(spec);
-        const selected = ledger.plan.map(spec => ledger.requests[spec.key]);
-        const buildIds = [...new Set(selected.flatMap(item => item.coverage?.buildIds ?? []))];
-        const mapChecksums = [...new Set(selected.flatMap(item => item.coverage?.mapChecksums ?? []))];
-        ledger.coverage = {
-            requiredRequests: ledger.plan.length, successfulRequests: selected.filter(item => item.success).length,
-            unresolvedRequests: selected.filter(item => !item.success).map(item => item.spec.key),
-            runtimeLabels: [...new Set(selected.flatMap(item => item.coverage?.runtimeLabels ?? []))].sort((a, b) => a - b),
-            closedRuntimeLabels: [...new Set(selected.flatMap(item => item.coverage?.diagnosticCoverage?.completeTicks ?? []))].sort((a, b) => a - b),
-            replaySegments: selected.flatMap(item => item.spec.kind === 'replay' ? item.coverage?.coverage?.localSegments ?? [] : []),
-            buildIds, mapChecksums,
-        };
-        ledger.outcome = selected.every(item => item.success) && buildIds.length <= 1 && mapChecksums.length <= 1
-            ? 'retrieved-all-planned-responses' : 'partial';
+        Object.assign(ledger, retrievalSummary(ledger));
         run.outcome = ledger.outcome; run.completedAt = now(); save();
         return ledger;
     } catch (error) {

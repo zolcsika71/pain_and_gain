@@ -6,6 +6,7 @@ import { canonical, sha256, validBuildId, validActionDecision, validActionAttemp
     replayChunkContains as inChunk, summarizeScoreSegments, normalizeStoredScoreCoverage,
     mapChecksum, parseDecodedConsoleJson, parseUniqueJson } from './replay-logs.js';
 import { readReviewFile, reviewLimits } from './replay-review.js';
+import { checkConsoleEnvelope, loadCombatRetrieval } from './replay-combat-retrieval.js';
 import { attemptsCompatible, requiredPart, maximumRange, gameStateProblem, verifiedCombatLogs } from './replay-analysis.js';
 import { alignCombatSegments, validateSource, establishMetadataIdentity, consistentMetadataIdentity }
     from './replay-score-analysis.js';
@@ -392,15 +393,7 @@ function verifyLogResponse(record, loaded) {
     need(record.sourceKey !== 'manual-jsonl' && Buffer.isBuffer(bytes) && bytes.length <= reviewLimits.rawBytes &&
         sha256(bytes) === record.fingerprint, 'log-response-hash');
     const body = parseUniqueJson(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
-    need(object(body), 'log-response-shape');
-    let lines = 0;
-    for (const [key, raw] of Object.entries(body)) {
-        need(/^[1-9]\d*$/.test(key) && inChunk(Number(key), record.requestedTick) &&
-            typeof raw === 'string', 'log-request');
-        lines++;
-        for (const ch of raw) if (ch === '\n') lines++;
-        need(lines <= 300 * 128 + 300 + 1, 'log-response-limit');
-    }
+    checkConsoleEnvelope(body, record.requestedTick);
     const parsed = parseDecodedConsoleJson(bytes, { key: record.sourceKey, maxTickSpan: 99, uniqueKeys: true });
     if (parsed.kind !== 'log' && parsed.message === 'duplicate-json-key') throw new Error(parsed.message);
     need(parsed.kind === 'log' && parsed.buildId === record.buildId &&
@@ -411,20 +404,8 @@ function verifyLogResponse(record, loaded) {
     return true;
 }
 
-// Same explicitly selected in-memory evidence as analyzeLoadedCombinedReplay.
-// No discovery, review lifecycle, storage access or implicit fallback.
-export function correlateLoadedCombat(options) {
-    const { replayId, logicalManifest, logEvidence, sourceEvidence, fingerprints, scoreFingerprints } = options;
-    const select = (records, pins, max) => {
-        need(limited(pins, max) && pins.length && pins.every(validBuildId) &&
-            new Set(pins).size === pins.length, 'invalid-selection');
-        return pins.map(pin => {
-            const rows = records.filter(r => r.replayId === replayId && r.fingerprint === pin);
-            need(rows.length === 1, 'nonunique-source');
-            return rows[0];
-        });
-    };
-    const logs = select(logicalManifest.records, fingerprints, 3);
+function checkLogs(options, logs) {
+    const { logEvidence } = options;
     const { mapId, buildId } = logs[0];
     const closures = [], recordsByTick = new Map();
     for (const r of logs) {
@@ -439,6 +420,23 @@ export function correlateLoadedCombat(options) {
         need(closure.recordCount === (recordsByTick.get(closure.tick)?.size ?? 0), 'invalid-coverage-count');
     }
     const verified = logs.map(r => verifyLogResponse(r, logEvidence.get(r))).every(Boolean);
+    return { verified, mapId, buildId };
+}
+
+// Same explicitly selected in-memory evidence as analyzeLoadedCombinedReplay.
+// No discovery, review lifecycle, storage access or implicit fallback.
+export function correlateLoadedCombat(options) {
+    const { replayId, logicalManifest, sourceEvidence, fingerprints, scoreFingerprints } = options;
+    const select = (records, pins, max) => {
+        need(limited(pins, max) && pins.length && pins.every(validBuildId) &&
+            new Set(pins).size === pins.length, 'invalid-selection');
+        return pins.map(pin => {
+            const rows = records.filter(r => r.replayId === replayId && r.fingerprint === pin);
+            need(rows.length === 1, 'nonunique-source');
+            return rows[0];
+        });
+    };
+    const { verified, mapId, buildId } = checkLogs(options, select(logicalManifest.records, fingerprints, 3));
     let frameCount = 0;
     const sources = select(logicalManifest.scoreRecords, scoreFingerprints, 4).map(r => {
         const bytes = sourceEvidence.get(r)?.bytes;
@@ -457,13 +455,26 @@ export function correlateLoadedCombat(options) {
         need(source?.recomputed.validation.json === 'valid', 'invalid-score-source');
         return source;
     });
+    return correlateResponses(options, sources, buildId,
+        { kind: verified ? 'verified-responses' : 'unverified-diagnostics', fingerprints, scoreFingerprints });
+}
+
+export function correlateRetrievedCombat(selection) {
+    const options = loadCombatRetrieval(selection);
+    const { verified, buildId } = checkLogs(options, options.logicalManifest.records);
+    need(verified, 'missing-log-response');
+    return correlateResponses(options, options.sources, buildId, options.provenance, options.ownSlot);
+}
+
+function correlateResponses(options, sources, buildId, provenance, expectedSlot) {
     need(sources.filter(s => s.record.kind === 'game-metadata').length === 1, 'metadata-selection');
     const identity = establishMetadataIdentity(sources, () => {});
     need(identity.status === 'established', 'unknown-player-identity');
+    need(!expectedSlot || identity.oursSlot === expectedSlot, 'player-mismatch');
     const frames = sources.filter(s => s.record.kind === 'replay-frames');
     need(frames.length, 'missing-frame-source');
     return correlate({ ...options, ...verifiedCombatLogs(options), buildId, ours: identity.oursSlot },
-        frames, { kind: verified ? 'verified-responses' : 'unverified-diagnostics', fingerprints, scoreFingerprints });
+        frames, provenance);
 }
 
 function checkProjectionIdentity(metadata, replayId) {
@@ -598,9 +609,16 @@ export function correlateReview(file, pin, replayId, firstTick, lastTick) {
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
     try {
-        const [file, pin, replayId, first, last] = process.argv.slice(2);
-        need(process.argv.length === 7 && path.isAbsolute(file), 'expected absolute-review-path sha256 replayId first last');
-        const report = correlateReview(file, pin, replayId, Number(first), Number(last));
+        const args = process.argv.slice(2);
+        const retrieval = args[0] === '--retrieval';
+        if (retrieval) args.shift();
+        const [file, pin, replayId, first, last, accountId, opponentId, buildId, ends] = args;
+        need(args.length === (retrieval ? 9 : 5) && path.isAbsolute(file),
+            retrieval ? 'invalid-retrieval-arguments' : 'expected absolute-review-path sha256 replayId first last');
+        if (retrieval) need(/^\d{1,4}(,\d{1,4}){0,2}$/.test(ends), 'invalid-frame-ends');
+        const report = retrieval ? correlateRetrievedCombat({ file, ledgerSha256: pin, replayId,
+            firstTick: Number(first), lastTick: Number(last), accountId, opponentId, buildId,
+            frameEnds: ends.split(',').map(Number) }) : correlateReview(file, pin, replayId, Number(first), Number(last));
         console.log(JSON.stringify(report));
         if (report.status !== 'correlated') process.exitCode = 2;
     } catch (error) {

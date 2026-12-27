@@ -47,6 +47,7 @@ Screeps Arena code for the Pain and Gain arena. Armed creeps approach nearby ene
 - `tools/replay-logs.js` manages map-linked console evidence and exact replay-score source retention with separate lifecycles.
 - `tools/replay-analysis.js` reads explicitly selected managed log and scoring evidence and emits a deterministic read-only JSON report without changing review lifecycle state.
 - [Native combat-frame correlation](docs/architecture/replay-analysis.md#native-combat-frame-correlation) uses `tools/replay-combat.js` offline to join attack and healing markers to pre-action occupants and subsequent observations.
+- [Retained authenticated HTTP evidence](docs/architecture/replay-analysis.md#retained-authenticated-http-evidence) uses the same report with `--retrieval` to verify a pinned job, its immutable receipts and decoded bodies offline.
 - `tools/historical-index.js` indexes up to eight explicitly selected replays using compact analysis and an ignored, input-fingerprinted cache.
 - `tests/unit/` contains local decision and action regression tests;
   `tests/benchmarks/` contains bounded synthetic tooling benchmarks.

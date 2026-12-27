@@ -279,7 +279,9 @@ function makeSegments(source) {
             normalized: normalizeFrameEvidence(frame),
             identity: hashParts(overlapDomain, canonicalFrame),
             direct: source.projection ? null : directForFrame(source.recomputed.validation, frameIndex),
-            source: { path: source.projection ? 'retained-projection' : `replay_logs/${source.record.outputPath}`,
+            source: source.httpFingerprint ?
+                { path: 'authenticated-http', httpFingerprint: source.httpFingerprint, frameIndex, gameTime: frame.gameTime } :
+                { path: source.projection ? 'retained-projection' : `replay_logs/${source.record.outputPath}`,
                 scoreFingerprint: source.record.fingerprint, frameIndex, gameTime: frame.gameTime } });
     }
     finish();

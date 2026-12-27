@@ -215,6 +215,71 @@ No new endpoint, gameplay logging or storage lifecycle is needed.
 Run `node --test --test-concurrency=1 tests/unit/replay-combat.test.js tests/unit/replay-analysis.test.js tests/unit/replay-score-analysis.test.js`
 for generated checks.
 
+### Retained authenticated HTTP evidence
+
+Use the [explicit retrieval job](explicit-match-retrieval.md#durable-job-conflicts-and-retry)
+only after retrieval has finished. Supply the canonical absolute path to its
+`ledger.json`, an independently retained SHA-256 of those exact ledger bytes,
+the match ID, inclusive command range, both expected user IDs in own/opponent
+order, expected runtime build ID and a comma-separated selection of replay
+endpoint ends. These are identifiers, never login credentials.
+
+```sh
+node tools/replay-combat.js --retrieval "$JOB/ledger.json" "$LEDGER_SHA256" \
+  "$MATCH_ID" 34 47 "$ACCOUNT_ID" "$OPPONENT_ID" "$BUILD_ID" 0,100
+```
+
+The equivalent API is `correlateRetrievedCombat({ file, ledgerSha256, replayId,
+firstTick, lastTick, accountId, opponentId, buildId, frameEnds: [0, 100] })`.
+It returns the same combat report and uses the CLI exit conventions above.
+The reader opens no session, runs no worker, writes no files and performs no
+managed import. Use a protected local destination for redirected output.
+
+- This reader accepts version 1 jobs with completed authenticated runs and
+  exactly one retained, successful GET per planned endpoint. Partial jobs,
+  failed runs, retries and multiple response variants are unsupported. Each
+  request must match the duration-derived plan, unique attempt UUID, UTC run
+  interval, immutable receipt, 200 status, decoded length, content-addressed
+  body, URL and HTTP fingerprint. It recomputes the transport validations and
+  aggregate coverage for the entire job. A summary or missing body cannot
+  supply execution evidence. Trust still depends on the independent ledger
+  pin and the original collector. Local hashes cannot authenticate a rewritten
+  bundle and a substituted pin.
+- The first run must contain every attempt and response in plan order, from
+  its start through its completion, inclusive. It may use `--refresh` on a
+  new job. Later runs may only reverify those receipts without new GETs.
+  A resume may start at the exact millisecond the first run finishes. The
+  final receipt belongs to the first run and cannot also satisfy a refresh.
+  A later successful refresh would require more than one attempt per endpoint.
+- The reader selects metadata, the first log for its map, all log chunks
+  covering the command window and next observation, and one to three explicit
+  frame endpoints. Commands 34–47 require snapshots 34–48 and complete
+  command closures 34–47. There is no assumed frame offset. Each segment must
+  establish its own alignment. A gap, missing edge or ambiguity leaves affected
+  commands unresolved. Selecting replay zero alone cannot establish a pair.
+  The combat checks apply to selected inputs. Unselected endpoints supply
+  transport coverage only.
+- `authenticated-http` provenance binds the ledger digest, verified request
+  count, map checksum and selected receipt IDs, digests, URLs, times, lengths,
+  body digests and `explicit-match-http-v1-url-and-body-sha256` fingerprints.
+  Frame references use `httpFingerprint`. The console parser uses the logical
+  request key and decoded-body digest internally. The map registration comes
+  from the validated map-state and exists only in memory. Neither step creates
+  a Chromium cache entry, managed score fingerprint or on-disk registration.
+- At most 2,000 ticks give 42 endpoints. Each file uses the stable single-link
+  reader. Limits are 8 MiB for the ledger, 1 MiB per receipt or metadata body,
+  8 MiB per log or replay body and 24 MiB for the selected response bytes.
+  Other responses are checked sequentially. The reader requires 100 GB
+  available on the evidence volume. The 32-command and joined-input limits
+  above still apply. The adapter rejects duplicate selected snapshot ticks.
+
+Run `node --test --test-concurrency=1 tests/unit/replay-combat-retrieval.test.js`
+for generated checks. The retained positive control `6acaaa5e81bdde8aef6861ff`
+at 34–47 has 77 matched friendly tactical calls, 133 single-target markers,
+81 recipient markers and one enemy mass marker. The two retained jobs for
+`6aca5a1a81bdde3573685fae` describe one movement-only control in that window.
+Log-only historical matches still lack the frames needed to verify execution.
+
 ## Interface and input selection
 
 The library interface is:
