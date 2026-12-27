@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { isDeepStrictEqual as same } from 'node:util';
 import { origin } from './arena-retrieval-session.js';
+import { metadataOutcome } from './arena-evaluation-adapter.js';
 import { fingerprint, fingerprintDomain, requestPlan, retrievalSummary, validateResponse } from './retrieve-match.js';
 import { readReviewFile, reviewLimits } from './replay-review.js';
 import { logImportRecord, logOutputNames, mapChecksum, matchesReplayId, parseDecodedConsoleJson,
@@ -39,7 +40,7 @@ function read(file, limit) {
 }
 
 function verifyJob(job, options) {
-    const { replayId, accountId, opponentId, firstTick, lastTick, frameEnds } = options;
+    const { replayId, accountId, opponentId, firstTick, lastTick, frameEnds, versionlessTest } = options;
     const { identity, expected, runs } = job;
     need(job.version === 1 && job.outcome === complete && object(job.requests) &&
         job.runtimeEmissionCompleteness === 'unknown' && job.managedAdmission === 'not-attempted' &&
@@ -50,12 +51,18 @@ function verifyJob(job, options) {
         (expected.arenaId === undefined || id(expected.arenaId)) &&
         (expected.codeId === null || id(expected.codeId)) && (expected.codeVersion === null ||
             Number.isSafeInteger(expected.codeVersion) && expected.codeVersion >= 0), 'job-expectations');
+    const own = identity?.ownSlot === 'player1' ? 0 : 1;
     need(identity?.matchId === replayId && identity.hasReplay === true && identity.status === 'finished' &&
         Array.isArray(identity.players) && identity.players.length === 2 &&
-        identity.players.every(p => id(p.userId) && id(p.codeId) && typeof p.username === 'string' &&
-            p.username && Number.isSafeInteger(p.version) && p.version >= 0) &&
+        identity.players.every((p, index) => id(p.userId) && id(p.codeId) && typeof p.username === 'string' &&
+            p.username && (index === own && versionlessTest !== undefined ? !Object.hasOwn(p, 'version') :
+                Number.isSafeInteger(p.version) && p.version >= 0)) &&
         ['player1', 'player2'].includes(identity.ownSlot), 'job-identity');
-    const own = identity.ownSlot === 'player1' ? 0 : 1;
+    if (versionlessTest !== undefined) {
+        need(object(versionlessTest) && id(versionlessTest.codeId) && expected.codeVersion === null &&
+            expected.codeId === versionlessTest.codeId &&
+            identity.players[own].codeId === versionlessTest.codeId, 'test-code');
+    }
     need(identity.players[own].userId === accountId && identity.players[1 - own].userId === opponentId &&
         identity.players[own].username === expected.account, 'player-mismatch');
     need(utc(job.createdAt) && Array.isArray(runs) && runs.length, 'job-runs');
@@ -80,6 +87,73 @@ function verifyJob(job, options) {
     const logs = plan.filter(s => s.kind === 'log' && (inChunk(1, s.end) ||
         inChunk(firstTick, s.end) || inChunk(lastTick + 1, s.end)));
     return new Set([plan[0], ...logs, ...frames].map(spec => spec.key));
+}
+
+// Trust an independently pinned foreground Test review, never a flag or a
+// version omission in the HTTP job alone. Open only caller-selected files.
+function verifyTestContext(test, job, game, buildId, mapId) {
+    const { codeId, stateFile, stateSha256, transportFile } = test;
+    const { matchId, duration, ownSlot, players } = job.identity;
+    const opponent = players[ownSlot === 'player1' ? 1 : 0];
+    function pinned(file, pin, reason) {
+        need(typeof file === 'string' && path.isAbsolute(file) && path.resolve(file) === file &&
+            validBuildId(pin), reason);
+        const bytes = read(file, reviewLimits.metadataBytes);
+        need(sha256(bytes) === pin, reason);
+        return decode(bytes);
+    }
+    need(game.flags?.rank === false && game.flags.replay === true, 'test-flags');
+    const state = pinned(stateFile, stateSha256, 'test-state');
+    need(state.schemaVersion === 1 && validBuildId(state.planHash) && Array.isArray(state.jobs), 'test-state');
+    const matches = state.jobs.filter(j => j.matchId === matchId);
+    need(matches.length === 1, 'test-job');
+    const [entry] = matches;
+    const { review } = entry;
+    // Apply the foreground review's five-second tolerance for the server clock.
+    const created = Date.parse(game.createdAt);
+    need(entry.phase === 'reviewed' && review?.valid === true && same(review.issues, []) &&
+        review.matchId === matchId && utc(game.createdAt) &&
+        utc(entry.intentAt) && utc(entry.terminalAt) && utc(entry.reviewedAt) &&
+        entry.intentAt <= entry.terminalAt && entry.terminalAt <= entry.reviewedAt &&
+        created >= Date.parse(entry.intentAt) - 5000 && created <= Date.parse(entry.terminalAt) + 5000 &&
+        entry.terminalUI?.ticks === duration && entry.terminalUI.result === review.metadataResult &&
+        review.metadataResult === metadataOutcome(game, codeId) && review.build === buildId &&
+        review.map === mapId && review.ownSide === ownSlot && same(review.opponentBinding, opponent) &&
+        entry.opponent?.username === opponent.username && entry.opponent.version === opponent.version, 'test-review');
+    // The foreground controller registers this binding on the first review
+    // and rejects a different code or owner on later reviews of the same opponent.
+    const key = JSON.stringify(entry.opponent);
+    need(object(state.opponents) && same(state.opponents[key], opponent) &&
+        state.jobs.every(j => j.phase !== 'reviewed' || !same(j.opponent, entry.opponent) ||
+            same(j.review?.opponentBinding, opponent)), 'test-opponent-code-changed');
+    const transportSha256 = review.bindings?.['transport.json'];
+    const tr = pinned(transportFile, transportSha256, 'test-transport');
+    need(tr.matchId === matchId && tr.credentialsRetained === false && tr.retries === 0 &&
+        same(tr.authenticatedIdentity, job.runs[0].authenticated) && same(tr.opponentBinding, opponent) &&
+        same(tr.terminalMetadata?.identity, job.identity) &&
+        tr.terminalMetadata.createdAt === game.createdAt &&
+        same(tr.terminalMetadata.result, game.result), 'test-transport');
+    need(tr.terminalMetadata.meta?.ticks === duration &&
+        tr.logSelectionBasis?.engineDuration === duration, 'test-duration');
+    // The reviewed Test transport contains metadata and selected logs only.
+    // Its byte pins must match the corresponding freshly verified GETs.
+    const logs = job.plan.filter(spec => spec.kind === 'log');
+    const seen = new Set();
+    need(Array.isArray(tr.requests) && tr.requests.length <= logs.length + 1 &&
+        review.transport?.gets === tr.requests.length, 'test-transport');
+    let total = 0;
+    for (const row of tr.requests) {
+        const spec = row.suffix === '' ? job.plan[0] : logs.find(s => s.suffix === row.suffix);
+        need(spec && spec.end === row.end && !seen.has(spec), 'test-transport');
+        seen.add(spec);
+        const receipt = job.requests[spec.key].attempts[0].pendingReceipt;
+        need(row.status === 200 && row.url === receipt.url &&
+            row.bytes === receipt.bytes && row.sha256 === receipt.bodySha256 &&
+            same(row.validation, receipt.validation), 'test-transport');
+        total += receipt.bytes;
+    }
+    need(seen.has(job.plan[0]) && seen.has(logs[0]) && review.transport.bytes === total, 'test-transport');
+    return { codeId, stateSha256, transportSha256 };
 }
 
 function verifyReceipt(root, job, spec, seen, previous) {
@@ -123,6 +197,14 @@ function inspectBody(spec, r, bytes, job, buildId) {
             object(layer) && (layer.buildId === undefined || layer.buildId === buildId)), 'metadata-build');
     }
     const validation = validateResponse(spec, bytes, r.httpStatus, job.expected, job.runs[0].authenticated);
+    if (spec.kind === 'metadata' && validation.status === 'valid') {
+        // The writer's in-memory result contains version: undefined for an
+        // absent field. JSON receipts omit it. Normalize only the recomputation.
+        const own = validation.identity.players[validation.identity.ownSlot === 'player1' ? 0 : 1];
+        if (own.version === undefined) delete own.version;
+        const flags = value.game.game.flags;
+        need(!flags || !Object.hasOwn(flags, 'replay') || flags.replay === true, 'replay-unavailable');
+    }
     need(validation.status === 'valid' && same(validation, r.validation) &&
         same(validation, job.requests[spec.key].coverage), 'response-validation');
     if (spec.kind === 'metadata') need(same(validation.identity, job.identity), 'metadata-identity');
@@ -199,6 +281,10 @@ function load(options) {
     const [mapId] = coverage.mapChecksums;
     const provenance = { kind: 'authenticated-http', ledgerSha256, fingerprintDomain, mapId,
         verifiedRequests: job.plan.length, responses };
+    if (options.versionlessTest !== undefined) {
+        provenance.versionlessTest = verifyTestContext(options.versionlessTest, job, sources[0].value.game.game,
+            buildId, mapId);
+    }
     return { ...assembleLogs(logs, replayId, buildId, mapId), replayId, firstTick, lastTick,
         sources, provenance, ownSlot: job.identity.ownSlot };
 }

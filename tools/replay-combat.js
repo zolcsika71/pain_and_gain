@@ -612,13 +612,17 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.a
         const args = process.argv.slice(2);
         const retrieval = args[0] === '--retrieval';
         if (retrieval) args.shift();
-        const [file, pin, replayId, first, last, accountId, opponentId, buildId, ends] = args;
-        need(args.length === (retrieval ? 9 : 5) && path.isAbsolute(file),
+        const [file, pin, replayId, first, last, accountId, opponentId, buildId, ends,
+            mode, codeId, stateFile, stateSha256, transportFile] = args;
+        const test = retrieval && mode === '--versionless-test';
+        need(args.length === (test ? 14 : retrieval ? 9 : 5) && path.isAbsolute(file),
             retrieval ? 'invalid-retrieval-arguments' : 'expected absolute-review-path sha256 replayId first last');
         if (retrieval) need(/^\d{1,4}(,\d{1,4}){0,2}$/.test(ends), 'invalid-frame-ends');
         const report = retrieval ? correlateRetrievedCombat({ file, ledgerSha256: pin, replayId,
             firstTick: Number(first), lastTick: Number(last), accountId, opponentId, buildId,
-            frameEnds: ends.split(',').map(Number) }) : correlateReview(file, pin, replayId, Number(first), Number(last));
+            frameEnds: ends.split(',').map(Number),
+            versionlessTest: test ? { codeId, stateFile, stateSha256, transportFile } : undefined,
+        }) : correlateReview(file, pin, replayId, Number(first), Number(last));
         console.log(JSON.stringify(report));
         if (report.status !== 'correlated') process.exitCode = 2;
     } catch (error) {

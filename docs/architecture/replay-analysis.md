@@ -280,6 +280,59 @@ at 34–47 has 77 matched friendly tactical calls, 133 single-target markers,
 `6aca5a1a81bdde3573685fae` describe one movement-only control in that window.
 Log-only historical matches still lack the frames needed to verify execution.
 
+#### Versionless friendly Test builds
+
+The default reader requires numeric versions for both players, including
+version zero. For a friendly Test code whose version field is **absent**, use
+the explicit offline mode with a separately reviewed
+[foreground Test session](arena-evaluation-workflow.md#operation-protocol).
+Supply the expected friendly code ID, the absolute path and independent SHA-256
+of that session's `state.json`, and the absolute path of the selected job's
+`execution/slot01/transport.json`. Obtain the state pin from a trusted session
+manifest independently of the HTTP ledger pin. Hashing two untrusted files
+at analysis time cannot establish either source.
+
+```sh
+node tools/replay-combat.js --retrieval "$JOB/ledger.json" "$LEDGER_SHA256" \
+  "$MATCH_ID" 34 47 "$ACCOUNT_ID" "$OPPONENT_ID" "$BUILD_ID" 0,87 \
+  --versionless-test "$CODE_ID" "$STATE_FILE" "$STATE_SHA256" "$TRANSPORT_FILE"
+```
+
+The example selects endpoints for an 87-tick match. The API adds
+`versionlessTest: { codeId, stateFile, stateSha256, transportFile }` to the
+retrieval options. Both additional files use the stable single-link reader
+with a 1 MiB limit each. The mode has no automatic fallback.
+
+- The original job must pin the friendly code ID and have `codeVersion: null`
+  in its expectations (writer option `--code-id` without `--code-version`).
+  The friendly code record must omit `version` entirely. Explicit nulls and
+  missing opponent versions fail. The authenticated owner, both code mappings,
+  player order and match must agree. Require `flags.rank === false`,
+  `flags.replay === true` and `hasReplay === true` in the game metadata.
+  An explicit negative replay flag also invalidates a versioned job.
+- Exactly one reviewed, valid job in the version 1 state must agree on the
+  runtime build SHA-256, side, map, opponent, duration and terminal result.
+  The foreground controller stores the opponent under
+  `state.opponents[JSON.stringify(job.opponent)]`. This entry and every
+  review for the same opponent selection must match the authenticated
+  username, version, user ID and code ID. Other versions remain independent.
+  Server creation time must fall between launch intent and terminal observation
+  with the foreground workflow's five-second tolerance. The review pins
+  `transport.json` through its bindings. Its authenticated identity, terminal
+  metadata, request count and byte total must agree. Both
+  `terminalMetadata.meta.ticks` and `logSelectionBasis.engineDuration` must
+  equal the full authenticated game duration in ticks, even when only a
+  shorter command window is selected. The metadata, opening log
+  and every other reviewed log must match the HTTP receipts by endpoint,
+  URL, length, decoded byte digest and validation. A changed response cannot
+  substitute for the reviewed bytes even when its visible outcome agrees.
+- The report keeps `authenticated-http` provenance and adds only `codeId`,
+  `stateSha256` and `transportSha256` under `provenance.versionlessTest`.
+  No version is inferred. The same build must be emitted throughout the
+  required observations and diagnostics. All closure, frame and independent
+  alignment requirements above still apply. A Test review cannot replace
+  missing ownership mappings, an unavailable replay or a partial HTTP job.
+
 ## Interface and input selection
 
 The library interface is:

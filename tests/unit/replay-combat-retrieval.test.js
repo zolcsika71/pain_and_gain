@@ -56,7 +56,7 @@ function inputs() {
 }
 
 // Construct the wire format independently of the offline reader. Never open a session.
-function fixture(t, { edit = () => {}, change = () => {}, encode = (_, body) => body } = {}) {
+function fixture(t, { edit = () => {}, change = () => {}, encode = (_, body) => body, codeVersion = 1 } = {}) {
     const root = evidenceTemp(path.join(fs.realpathSync(os.tmpdir()), 'combat-http-'));
     t.after(() => disposeFixture(root, { recursive: true, force: true }));
     for (const name of ['bodies', 'receipts']) fs.mkdirSync(path.join(root, name));
@@ -64,7 +64,7 @@ function fixture(t, { edit = () => {}, change = () => {}, encode = (_, body) => 
     edit(data);
     const { metadata, frames, log } = data;
     const authenticated = { id: accountId, username: 'local' };
-    const expected = { matchId: replayId, account: 'local', codeId, codeVersion: 1 };
+    const expected = { matchId: replayId, account: 'local', codeId, codeVersion };
     const plan = requestPlan(metadata.game.game.meta.ticks), requests = {};
     for (const [index, spec] of plan.entries()) {
         const url = 'https://arena.screeps.com/api/game/' + replayId + spec.suffix;
@@ -202,21 +202,22 @@ for (const [label, edit, reason] of [
     if (reason === 'multiple-frame-pairs') assert(result.segments.some(s => s.blockedBy.includes('multiple-offsets')));
 });
 
+function attack({ log, frames }) {
+    const d = log[1][4], closure = log[1][5];
+    d.outcome = 'selected';
+    const action = { actionId: '1:2#0', method: 'rangedAttack',
+        target: { kind: 'creep', id: 'them', x: 13, y: 11 } };
+    d.actions.push(action);
+    log[1].splice(5, 0, { ...action, buildId, type: 'action-attempt', tick: 1, formatVersion: 1,
+        actorId: 'us', channel: 'combat', phase: 'tactics', sequence: 3, decisionId: '1:2',
+        recordId: '1:3', returnCode: 0 });
+    Object.assign(closure, { sequence: 4, recordId: '1:4', recordCount: 4, lastSequence: 3 });
+    closure.counts['action-attempt'] = 1;
+    frames[2].objects[0].actionLog.rangedAttack = { x: 13, y: 11 };
+    frames[2].objects[1].actionLog.attacked = { x: 11, y: 10 };
+}
+
 test('friendly attack requires the pre-action occupant, linked call and result marker', t => {
-    function attack({ log, frames }) {
-        const d = log[1][4], closure = log[1][5];
-        d.outcome = 'selected';
-        const action = { actionId: '1:2#0', method: 'rangedAttack',
-            target: { kind: 'creep', id: 'them', x: 13, y: 11 } };
-        d.actions.push(action);
-        log[1].splice(5, 0, { ...action, buildId, type: 'action-attempt', tick: 1, formatVersion: 1,
-            actorId: 'us', channel: 'combat', phase: 'tactics', sequence: 3, decisionId: '1:2',
-            recordId: '1:3', returnCode: 0 });
-        Object.assign(closure, { sequence: 4, recordId: '1:4', recordCount: 4, lastSequence: 3 });
-        closure.counts['action-attempt'] = 1;
-        frames[2].objects[0].actionLog.rangedAttack = { x: 13, y: 11 };
-        frames[2].objects[1].actionLog.attacked = { x: 11, y: 10 };
-    }
     const result = fixture(t, { edit: attack }).run();
     assert.equal(result.summary.friendlyMatched, 1);
     assert.equal(result.ticks[0].markers[0].targetId, 'them');
@@ -379,4 +380,282 @@ test('command 100 requires observation 101 in the final short log chunk, indepen
     assert.deepEqual(result.provenance.responses.map(r => r.key), ['metadata', 'log-100', 'replay-100', 'log-101']);
     assert.deepEqual(result.ticks[0].frames.map(copies => copies[0].gameTime), [99, 100]);
     assert.equal(run({ firstTick: 100, lastTick: 100, frameEnds: [101] }).status, 'unresolved');
+});
+
+// The Test controller reviews a separate opening-log transport. Its state pin
+// is an independent input and must never be filled in from the retrieval job.
+function versionlessFixture(t, { edit, change, context } = {}) {
+    const f = fixture(t, { codeVersion: null, change, edit(d) {
+        const { game: wrapper } = d.metadata;
+        delete wrapper.codes[0].version;
+        wrapper.game.flags = { rank: false, replay: true };
+        wrapper.game.createdAt = time;
+        wrapper.game.result = { status: 'ok', winner: 1 };
+        edit?.(d);
+    } });
+    const job = JSON.parse(fs.readFileSync(f.options.file));
+    const { identity } = job, { authenticated } = job.runs[0];
+    const opponentBinding = { userId: opponentId, username: 'other', codeId: otherCode, version: 2 };
+    const meta = job.requests.metadata.attempts[0].pendingReceipt;
+    const game = JSON.parse(fs.readFileSync(path.join(f.root, meta.bodyFile))).game.game;
+    const requests = Object.values(job.requests).filter(item => item.spec.kind !== 'replay').map(item => {
+        const r = item.attempts[0].pendingReceipt;
+        return { suffix: item.spec.suffix, end: item.spec.end, url: r.url, status: r.httpStatus, bytes: r.bytes,
+            sha256: r.bodySha256, validation: r.validation };
+    });
+    const transport = { matchId: replayId, authenticatedIdentity: authenticated, opponentBinding,
+        terminalMetadata: { identity, result: game.result, createdAt: game.createdAt, meta: game.meta },
+        logSelectionBasis: { engineDuration: game.meta.ticks },
+        retries: 0, credentialsRetained: false, requests };
+    const review = { matchId: replayId, valid: true, issues: [], build: buildId, ownSide: 'player1',
+        transport: { gets: requests.length, bytes: requests.reduce((n, r) => n + r.bytes, 0) },
+        opponentBinding, map: job.coverage.mapChecksums[0], metadataResult: 'Defeat', bindings: {} };
+    const entry = { id: 'game01', phase: 'reviewed', matchId: replayId, review,
+        opponent: { username: 'other', version: 2 }, terminalUI: { ticks: game.meta.ticks, result: 'Defeat' },
+        intentAt: time, terminalAt: time, reviewedAt: time };
+    const state = { schemaVersion: 1, planHash: 'e'.repeat(64), jobs: [entry],
+        opponents: { [JSON.stringify(entry.opponent)]: { ...opponentBinding } } };
+    context?.(entry, transport, state);
+    const stateFile = path.join(f.root, 'state.json'), transportFile = path.join(f.root, 'transport.json');
+    fs.writeFileSync(transportFile, JSON.stringify(transport));
+    review.bindings['transport.json'] = sha256(fs.readFileSync(transportFile));
+    fs.writeFileSync(stateFile, JSON.stringify(state));
+    const versionlessTest = { codeId, stateFile, stateSha256: sha256(fs.readFileSync(stateFile)), transportFile };
+    return { ...f, versionlessTest, evaluate: overrides => f.run({ versionlessTest, ...overrides }) };
+}
+
+for (const reversed of [true, false]) {
+    test('versionless Test accepts independently reviewed identity, reversed=' + reversed, t => {
+        const f = versionlessFixture(t, { edit({ metadata: { game: wrapper } }) {
+            if (reversed) return;
+            wrapper.codes.reverse();
+            wrapper.users.reverse();
+            wrapper.game.usersCode.reverse();
+            wrapper.game.firstPlayerIndex = 0;
+            wrapper.game.result.winner = 0;
+            wrapper.game.id = wrapper._id;
+            wrapper.currentUser = accountId;
+            for (const code of wrapper.codes) code.codeId = code._id;
+        } });
+        const result = f.evaluate();
+        assert.equal(result.status, 'correlated');
+        assert.equal(result.summary.correlatedTicks, 1);
+        assert.equal(result.ours, 'player1');
+        assert.equal(result.buildId, buildId);
+        assert.equal(result.provenance.kind, 'authenticated-http');
+        assert.deepEqual(result.provenance.versionlessTest, { codeId, stateSha256: f.versionlessTest.stateSha256,
+            transportSha256: sha256(fs.readFileSync(f.versionlessTest.transportFile)) });
+        assert.doesNotMatch(JSON.stringify(result), /state\.json|transport\.json|username|codeVersion|other|local/);
+        assert.deepEqual(f.evaluate(), result);
+        assert.throws(f.run, /job-identity|test-context/);
+    });
+}
+
+test('versionless Test matches an observed player2 attack without changing the execution rules', t => {
+    const report = versionlessFixture(t, {
+        edit(d) {
+            d.metadata.game.game.firstPlayerIndex = 0;
+            for (const frame of d.frames) for (const unit of frame.objects) {
+                unit.user = unit.user === 'player1' ? 'player2' : 'player1';
+            }
+            attack(d);
+        },
+        context(j) { j.review.ownSide = 'player2'; },
+    }).evaluate();
+    assert.equal(report.ours, 'player2');
+    assert.equal(report.summary.friendlyMatched, 1);
+    assert.equal(report.ticks[0].markers[0].targetId, 'them');
+    assert.equal(report.ticks[0].recipients.length, 1);
+});
+
+test('versionless Test CLI takes all explicit pins and exposes no paths', t => {
+    const { options: o, versionlessTest: v, evaluate } = versionlessFixture(t);
+    const cli = args => spawnSync(process.execPath, ['tools/replay-combat.js', '--retrieval', o.file,
+        o.ledgerSha256, replayId, '1', '1', accountId, opponentId, buildId, '0,3', '--versionless-test', ...args],
+        { encoding: 'utf8' });
+    const args = [codeId, v.stateFile, v.stateSha256, v.transportFile];
+    const good = cli(args);
+    assert.equal(good.status, 0);
+    assert.equal(good.stdout, JSON.stringify(evaluate()) + '\n');
+    for (const bad of [args.slice(0, 3), [otherCode, ...args.slice(1)]]) {
+        const r = cli(bad);
+        assert.equal(r.status, 1);
+        assert.equal(JSON.parse(r.stdout).summary, undefined);
+        assert.doesNotMatch(r.stdout, /state\.json|transport\.json/);
+    }
+});
+
+for (const [field, value] of [['version', 1], ['codeId', codeId], ['userId', accountId]]) {
+    test('versionless Test rejects a re-pinned session opponent with a different ' + field, t => {
+        const f = versionlessFixture(t, { edit: attack, context(j, tr, state) {
+            state.opponents[JSON.stringify(j.opponent)][field] = value;
+        } });
+        assert.throws(f.evaluate, /test-opponent-code-changed/);
+    });
+}
+
+test('versionless Test checks the selected opponent across reviews and allows unrelated versions', t => {
+    function session(version) {
+        return versionlessFixture(t, { edit: attack, context(j, tr, state) {
+            const previous = structuredClone(j);
+            previous.id = 'previous';
+            previous.matchId = previous.review.matchId = '9'.repeat(24);
+            previous.opponent.version = previous.review.opponentBinding.version = version;
+            previous.review.opponentBinding.codeId = '8'.repeat(24);
+            state.jobs.unshift(previous);
+            if (version !== j.opponent.version) {
+                state.opponents[JSON.stringify(previous.opponent)] = previous.review.opponentBinding;
+            }
+        } });
+    }
+    assert.equal(session(1).evaluate().summary.friendlyMatched, 1);
+    assert.throws(session(2).evaluate, /test-opponent-code-changed/);
+});
+
+for (const [field, change] of [
+    ['terminal metadata', (tr, value) => { tr.terminalMetadata.meta.ticks = value; }],
+    ['log selection', (tr, value) => { tr.logSelectionBasis.engineDuration = value; }],
+]) test('versionless Test checks the re-pinned ' + field + ' duration against the actual game', t => {
+    for (const value of [4, 2, '3', null]) {
+        const f = versionlessFixture(t, { edit: attack, context: (j, tr) => change(tr, value) });
+        assert.throws(f.evaluate, /test-duration/);
+    }
+});
+
+test('versionless Test accepts the minimum duration and both sides of the first chunk boundary', t => {
+    for (const ticks of [2, 100, 101]) {
+        const f = versionlessFixture(t, { edit(d) {
+            attack(d);
+            d.metadata.game.game.meta.ticks = ticks;
+            d.frames = Array.from({ length: ticks + 1 }, (_, gameTime) =>
+                ({ ...d.frames[Math.min(gameTime, 3)], gameTime }));
+        } });
+        const result = f.evaluate({ frameEnds: [0, Math.min(ticks, 100)] });
+        assert.equal(result.summary.friendlyMatched, 1);
+        assert.equal(result.provenance.verifiedRequests, ticks > 100 ? 6 : 4);
+    }
+});
+
+test('versionless Test needs independent code, state, account, ledger and build pins', t => {
+    const { versionlessTest: v, evaluate } = versionlessFixture(t);
+    for (const change of [{ codeId: undefined }, { codeId: otherCode }, { stateSha256: buildId },
+        { stateFile: 'state.json' }, { transportFile: 'transport.json' }]) {
+        assert.throws(() => evaluate({ versionlessTest: { ...v, ...change } }), /test-/);
+    }
+    for (const overrides of [{ accountId: opponentId, opponentId: accountId }, { buildId: 'f'.repeat(64) },
+        { ledgerSha256: buildId }, { replayId: '1'.repeat(24) }]) assert.throws(() => evaluate(overrides));
+    fs.appendFileSync(v.transportFile, ' ');
+    assert.throws(evaluate, /test-transport/);
+    fs.appendFileSync(v.stateFile, ' ');
+    assert.throws(evaluate, /test-state/);
+});
+
+test('versioned workflow cannot silently enter the versionless Test route', t => {
+    const f = fixture(t);
+    assert.equal(f.run().provenance.versionlessTest, undefined);
+    const { versionlessTest } = versionlessFixture(t);
+    assert.throws(() => f.run({ versionlessTest }), /test-|job-identity/);
+    const zero = fixture(t, { codeVersion: 0, edit: d => { d.metadata.game.codes[0].version = 0; } });
+    assert.equal(zero.run().status, 'correlated');
+    assert.throws(() => zero.run({ versionlessTest }), /job-identity/);
+});
+
+test('versioned metadata also rejects explicit replay unavailability', t => {
+    const f = fixture(t, { edit: d => { d.metadata.game.game.flags = { replay: false }; } });
+    assert.throws(f.run, /replay-unavailable/);
+});
+
+test('versionless Test rejects oversized or linked context files', t => {
+    const { versionlessTest: v, evaluate } = versionlessFixture(t);
+    fs.linkSync(v.transportFile, v.transportFile + '.link');
+    assert.throws(evaluate, /missing-unsafe-or-oversized-input/);
+    fs.truncateSync(v.stateFile, 1048577);
+    assert.throws(evaluate, /missing-unsafe-or-oversized-input/);
+});
+
+for (const [label, change] of [
+    ['missing expected code', j => { j.expected.codeId = null; }],
+    ['explicit expected version', j => { j.expected.codeVersion = 0; }],
+    ['changed friendly code', j => { j.identity.players[0].codeId = otherCode; }],
+    ['foreign authenticated run', j => { j.runs[0].authenticated.id = opponentId; }],
+    ['changed slot', j => { j.identity.ownSlot = 'player2'; }],
+    ['fabricated version', j => { j.identity.players[0].version = 1; }],
+    ['later refresh', j => { j.runs.push({ ...j.runs[0], refresh: true }); }],
+]) test('versionless Test rejects re-pinned ' + label, t => {
+    assert.throws(versionlessFixture(t, { change }).evaluate);
+});
+
+for (const [label, edit] of [
+    ['null friendly version', m => { m.codes[0].version = null; }],
+    ['opponent version missing', m => { delete m.codes[1].version; }],
+    ['both codes owned by account', m => { m.codes[1].user = accountId; }],
+    ['missing code and owner', m => { m.codes.shift(); m.users.shift(); }],
+    ['conflicting alias', m => { m.codes[0].id = otherCode; }],
+    ['conflicting orientation', m => { m.firstPlayerIndex = 0; }],
+    ['unavailable replay', m => { m.game.hasReplay = false; }],
+    ['no replay declaration', m => { delete m.game.hasReplay; }],
+    ['contradictory replay flag', m => { m.game.flags.replay = false; }],
+    ['ranked match', m => { m.game.flags.rank = true; }],
+    ['missing rank declaration', m => { delete m.game.flags.rank; }],
+]) test('versionless Test rejects metadata with ' + label, t => {
+    assert.throws(versionlessFixture(t, { edit: d => edit(d.metadata.game) }).evaluate);
+});
+
+for (const [label, context] of [
+    ['missing selected opponent binding', (j, tr, s) => { delete s.opponents[JSON.stringify(j.opponent)]; }],
+    ['missing terminal duration', (j, tr) => { delete tr.terminalMetadata.meta.ticks; }],
+    ['missing log selection duration', (j, tr) => { delete tr.logSelectionBasis.engineDuration; }],
+    ['duplicate job', (j, tr, s) => { s.jobs.push(j); }],
+    ['unreviewed job', j => { j.phase = 'terminal'; }],
+    ['failed review', j => { j.review.valid = false; }],
+    ['contradictory review issues', j => { j.review.issues.push('failed'); }],
+    ['wrong transport total', j => { j.review.transport.bytes++; }],
+    ['wrong request count', j => { j.review.transport.gets++; }],
+    ['contradictory log endpoint', (j, tr) => { tr.requests[1].end = 4; }],
+    ['mismatched creation time', (j, tr) => { tr.terminalMetadata.createdAt = '2026-10-10T00:00:00.001Z'; }],
+    ['wrong match', j => { j.review.matchId = opponentId; }],
+    ['wrong reviewed slot', j => { j.review.ownSide = 'player2'; }],
+    ['wrong reviewed build', j => { j.review.build = 'a'.repeat(64); }],
+    ['wrong map', j => { j.review.map = 'a'.repeat(64); }],
+    ['wrong duration', j => { j.terminalUI.ticks++; }],
+    ['contradictory terminal result', j => { j.terminalUI.result = j.review.metadataResult = 'Victory'; }],
+    ['reversed launch chronology', j => { j.intentAt = '2026-10-10T00:00:00.001Z'; }],
+    ['wrong opponent version', j => { j.opponent.version++; }],
+    ['other account', (j, tr) => { tr.authenticatedIdentity.id = opponentId; }],
+    ['unrelated metadata receipt', (j, tr) => { tr.requests[0].sha256 = buildId; }],
+    ['wrong log validation', (j, tr) => { tr.requests[1].validation.buildIds = []; }],
+    ['missing reviewed log', (j, tr) => { tr.requests.pop(); }],
+    ['duplicate reviewed log', (j, tr) => { tr.requests[0] = tr.requests[1]; }],
+    ['wrong reviewed code', (j, tr) => { tr.terminalMetadata.identity.players[0].codeId = otherCode; }],
+]) test('versionless Test rejects independently re-pinned context with ' + label, t => {
+    assert.throws(versionlessFixture(t, { context }).evaluate, /test-/);
+});
+
+test('versionless Test checks the foreground five-second match creation tolerance in both directions', t => {
+    for (const ms of [-5001, -5000, 5000, 5001]) {
+        const { evaluate } = versionlessFixture(t, { edit({ metadata }) {
+            metadata.game.game.createdAt = new Date(Date.parse(time) + ms).toISOString();
+        } });
+        if (Math.abs(ms) === 5000) assert.equal(evaluate().status, 'correlated');
+        else assert.throws(evaluate, /test-review/);
+    }
+});
+
+for (const [label, edit] of [
+    ['missing next snapshot build', d => { delete d.log[2][0].buildId; }],
+    ['wrong decision build', d => { d.log[1][3].buildId = 'a'.repeat(64); }],
+    ['missing closure build', d => { delete d.log[1].at(-1).buildId; }],
+]) test('versionless Test rejects ' + label, t => {
+    assert.throws(versionlessFixture(t, { edit }).evaluate);
+});
+
+test('versionless Test retains unresolved closure and alignment semantics', t => {
+    for (const edit of [d => d.log[1].pop(), d => {
+        for (const f of d.frames) f.objects[0].x = 11;
+        d.log[2][0].creeps[0].x = 11;
+    }]) {
+        const r = versionlessFixture(t, { edit }).evaluate();
+        assert.equal(r.status, 'unresolved');
+        assert.equal(r.summary.correlatedTicks, 0);
+    }
 });
