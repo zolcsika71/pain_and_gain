@@ -513,8 +513,79 @@ middle window. Select and deduplicate native descriptors using the existing
 response. Each middle reader request is limited to250 ticks and three native
 chunks. No replay/action rerun, cache discovery or managed import is implied.
 
-The middle window reuses full birth, raid, detour, pairing, travel, healing,
-lifecycle and terrain audits. Flag identities, positions and score values must
+For diagnostic review, pin [the slot runner](../../tools/arena-evaluation-review.py)
+as `executionHelpers["review-slot.py"]` and [the auditor](../../tools/arena-evaluation-audit.py)
+in `workflowPins` before reserving a Test. Keep the session plan, collecting state,
+restored workspace and trial profile readable during collection. The runner checks
+the plan and stage hashes, then reconstructs the reserved build from the restored
+sources and the separately pinned trial config and build module. Missing evidence,
+unknown settings or a build mismatch stop review. Comparison sessions retain
+the installed strict runner.
+
+The exact `a11c1a24623ce2e984bc571bfe2d7af11f2b7ede4d8913db85f6520b04e09342`
+baseline enables one healer escort and disables flag raid and group detour.
+It must omit raid and detour state. Each selected tick still needs a bound
+before-action snapshot, complete decision and attempt evidence, CPU and closure.
+The reviewer checks ordinary movement goals, direct healer steps, birth and
+ownership, registered flags, terrain, and the pinned healing and attack audits.
+An opaque `moveTo` goal supplies no route, arrival or execution credit.
+
+The pinned healing auditor predates ordinary allocation. For this baseline
+only, the reviewer adapts its expected order, choices and reasons in memory.
+The installed helper stays unchanged. Its exact SHA-256 and unique binding
+sites are required. A revision needs another review. The same checker runs
+in the window audits and the installed healing stage. It retains the helper's
+observation, call, capacity and combat checks. It reconstructs the
+[ordinary policy](../../src/tactics/healing-coordination.js) from birth parts,
+current positions, active parts, flag modifiers and movement calls. One
+stationary donor can act last. Its original target must retain accepted
+stationary cover for the deficit plus the rounded-up incoming weapon bound.
+Without an owned healing modifier, one covered self-heal can instead go to a
+more useful adjacent armed ally. This requires accepted direct cover, at least
+90% health and at most 12 uncovered HP. Only bound successful calls supply
+capacity. Neither scheduling nor the threat bound proves an HP change.
+
+Escort events retain their existing [evidence contract](replay-evidence-contract.md).
+The reviewer checks [assignment ranking and release precedence](../../src/tactics/healer-escort.js)
+and the paired movement separately from the numbered closure. It processes
+the selected observations in tick order, counting identical overlaps once
+and rejecting conflicts. Known usage survives every window and gap, including
+after release. The reviewer keeps only histories consistent with the selected
+ticks. One skipped tick can hide an assignment or a release. Hiding both
+requires at least two skipped ticks. A clipped pair must have been alive
+before the gap and eligible for its roles in the verified birth roster.
+Current injuries, missing partners and lost parts still determine release
+in planner order. The reviewer checks at most 12 possible assignment ticks
+for the observed pair, without reading skipped snapshots or adding events
+to the evidence. Silence must have a feasible inactive state. A failed proof stops
+the stage without a valid reviewed state.
+
+Escort assignment ranks by enemy threat distance, ally ID, healer distance
+and healer ID, in that order. Both ID comparisons use JavaScript
+`localeCompare`. Equivalent strings keep distinct identities and equal ranks.
+If all four keys tie, the first pair in snapshot iteration order wins.
+Each baseline window audit computes ranks once for the verified friendly
+birth roster (up to 14 IDs of at most 128 characters each). It sends only
+JSON data on stdin to a fixed script inside the existing sandbox. The
+five-second subprocess timeout is within the existing stage deadline.
+
+The foreground reviewer verifies the plan's absolute Node path against the
+qualified macOS arm64 Node 24.22.1 executable digest in `escort_id_ranks`.
+It checks ICU 78.3 and the default en-US sort profile with variant sensitivity,
+punctuation significant and numeric comparison off. A changed binary or
+unsupported profile stops review and needs requalification. Direct policy
+tests use Node on PATH with the same version and collation checks. This
+establishes parity with the offline gameplay planner. The native Arena
+engine's locale and ICU version have not been independently observed.
+
+Run the [focused checks](../../tests/unit/arena-evaluation-baseline.test.py)
+from the repository root with `python3.12 -B tests/unit/arena-evaluation-baseline.test.py`
+and Node on PATH. Generated qualification grants no start authority.
+
+The reviewed raid configuration retains the installed raid, pairing, travel,
+healing and lifecycle audits in every applicable window. Its detour audit
+requires evidence for active contest phases when enabled and rejects detour
+activity when the pinned switch is off. Flag identities, positions and score values must
 remain stable; ownership changes are observations, not attributed captures.
 Diagnostic tail and middle map checks scan all fetched log bodies for ordinary
 console output, including later native chunks. A failed middle audit or an

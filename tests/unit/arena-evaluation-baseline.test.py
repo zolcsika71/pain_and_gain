@@ -1,0 +1,560 @@
+"""Offline diagnostic policy and stream regressions. Run with Python 3 and Node."""
+import json
+from pathlib import Path
+import runpy
+import subprocess
+import unittest
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[2]
+audit = runpy.run_path(str(ROOT / 'tools/arena-evaluation-audit.py'))
+features = audit['diagnostic_features']
+raid = audit['diagnostic_raid']
+build = audit['BASELINE_BUILD']
+
+
+class Activation(unittest.TestCase):
+    def test_unknown_profile_is_not_a_disabled_profile(self):
+        for config in (b'', b'export const flagRaidExperiment = false;',
+                       b'export const flagRaidExperiment = true;',
+                       b'export const flagRaidExperiment = null;'):
+            with self.subTest(config=config), self.assertRaises(ValueError):
+                features(config, build)
+
+    def test_runtime_cannot_be_substituted(self):
+        with self.assertRaises(ValueError):
+            features((ROOT/'src/config.js').read_bytes(), '0'*64)
+
+    def test_disabled_means_absent(self):
+        raid({}, False, False)
+        for field in ('flagRaid', 'detour'):
+            for value in (None, {}, {'phase':'active'}):
+                with self.subTest(field=field,value=value), self.assertRaises(ValueError):
+                    raid({field:value}, False, False)
+
+    def test_enabled_raid_requires_active_record(self):
+        for z in ({}, {'flagRaid':None}, {'flagRaid':{}}, {'flagRaid':{'phase':'disabled'}}):
+            for detour in (True,False):
+                with self.subTest(z=z,detour=detour), self.assertRaises(ValueError):
+                    raid(z, True, detour)
+
+    def test_raid_without_detour(self):
+        z = {'flagRaid':{'phase':'active','contest':{'phase':'travel'}}}
+        raid(z, True, False)
+        for value in (None, {}, {'status':'planned'}):
+            z['flagRaid']['contest']['detour'] = value
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                raid(z, True, False)
+
+    def test_contradictory_or_missing_switch(self):
+        for switches in ((False,True),(None,False),(True,None),(0,0)):
+            with self.subTest(switches=switches), self.assertRaises(ValueError):
+                raid({}, *switches)
+
+
+class EscortOrdering(unittest.TestCase):
+    def choose(self, allies, healers):
+        friends = {}
+        for role, positions in [('attack', allies), ('heal', healers)]:
+            for name,x,y in positions:
+                friends[name] = dict(id=name,x=x,y=y,hits=200,hitsMax=200,fatigue=0,
+                                     activeBodyParts={'move':1,role:1})
+        return audit['escort_assignment'](friends,[dict(x=15,y=10)],True)
+
+    def test_both_id_ties_in_both_input_orders(self):
+        for first,second in [('healer_a','healer_b'),('healer_1','healer2'),('healer_a','Healer_b'),
+                             ('10','2'),('a-b','ab'),('é','z')]:
+            for left,right in [(first,second),(second,first)]:
+                with self.subTest(role='healer',ids=(left,right)):
+                    self.assertEqual(self.choose([('m',12,10)],[(left,9,10),(right,9,11)]),(first,'m'))
+                with self.subTest(role='ally',ids=(left,right)):
+                    self.assertEqual(self.choose([(left,12,10),(right,12,11)],[('h',9,10)]),('h',first))
+
+    def test_equivalent_ids_keep_planner_iteration_order(self):
+        for first,second in [('é','e\u0301'),('e\u0301','é')]:
+            with self.subTest(first=first):
+                self.assertEqual(self.choose([('m',12,10)],[(first,9,10),(second,9,11)]),(first,'m'))
+                self.assertEqual(self.choose([(first,12,10),(second,12,11)],[('h',9,10)]),('h',first))
+
+    def test_equivalent_allies_fall_through_to_distance_and_healer(self):
+        self.assertEqual(self.choose([('é',12,10),('e\u0301',12,11)],[('h',10,13)]),('h','e\u0301'))
+        self.assertEqual(self.choose([('é',12,10),('e\u0301',12,11)],
+                                     [('z',11,9),('a',11,12)]),('a','e\u0301'))
+
+    def test_distance_precedence_with_competing_pairs(self):
+        self.assertEqual(self.choose([('a',11,10),('z',12,11)],[('x',8,9),('y',10,12)]),('y','z'))
+        self.assertEqual(self.choose([('a',12,10),('z',12,11)],[('h',10,13)]),('h','a'))
+        self.assertEqual(self.choose([('m',12,10)],[('a',8,10),('z',10,11)]),('z','m'))
+
+    def test_roster_bound_and_equivalence_preserve_identity(self):
+        rank = audit['escort_id_ranks']
+        for ids in [(),('x','x'),('',),(None,),('x'*129,),tuple(map(str,range(15)))]:
+            with self.subTest(ids=ids), self.assertRaises(ValueError):
+                rank(ids)
+        ids = ('é','e\u0301','x'*128,"'\n\\") + tuple(map(str,range(10)))
+        ranks = rank(ids)
+        self.assertEqual(set(ranks),set(ids))
+        self.assertEqual(ranks['é'],ranks['e\u0301'])
+        with self.assertRaises(TypeError):
+            ranks['é'] = 1
+
+    def test_foreground_runtime_pin_before_execution(self):
+        with patch.object(subprocess,'check_output') as execute:
+            for path in [Path('node'),ROOT/'src/main.mjs']:
+                with self.subTest(path=path), self.assertRaisesRegex(ValueError,'escort collation'):
+                    audit['escort_id_ranks'](('a','b'),path)
+            execute.assert_not_called()
+
+    def test_collation_errors_never_fall_back_to_python_order(self):
+        for raw in [b'[]',b'{}',b'[0,2]',b'[0,true]',b'[1,0,1]',b'bad']:
+            with self.subTest(raw=raw), patch.object(subprocess,'check_output',return_value=raw):
+                with self.assertRaises(ValueError):
+                    audit['escort_id_ranks'](('left','right'))
+        with patch.object(subprocess,'check_output',side_effect=subprocess.TimeoutExpired('node',5)):
+            with self.assertRaises(subprocess.TimeoutExpired):
+                audit['escort_id_ranks'](('left','right'))
+
+
+class Escort(unittest.TestCase):
+    def setUp(self):
+        self.z = dict(tick=40,buildId=build,flags=[dict(owner='me')],creeps=[
+            dict(id='h',x=1,y=1,fatigue=0,my=True,hits=200,hitsMax=200,activeBodyParts={'heal':1,'move':1}),
+            dict(id='a',x=2,y=2,fatigue=0,my=True,hits=200,hitsMax=200,activeBodyParts={'attack':1,'move':1}),
+            dict(id='e',x=5,y=5,my=False,hits=100)])
+        self.birth = dict(owners={'h':True,'a':True,'e':False},
+                          roster={'h':{'heal':1,'move':1},'a':{'attack':1,'move':1},'e':{'move':1}})
+        self.history = {}
+        self.assign = dict(type='healer-escort',tick=40,buildId=build,event='assign',phase='before-actions',
+                           healerId='h',allyId='a',reason='local-engagement',range=1,targetId=None,returnCode=None)
+        self.hold = dict(self.assign,event='hold',phase='movement',reason=None)
+        self.decision = dict(type='action-decision',channel='movement',actorId='h',reason='escort-in-range')
+
+    def check(self, *rows):
+        return audit['baseline_escort'](self.z,rows,self.birth,self.history)
+
+    def test_typed_events_do_not_consume_closure_slots(self):
+        self.assertEqual(self.check(self.assign,self.decision,self.hold),[self.decision])
+        self.z['tick'] += 1
+        self.z['flags'][0]['owner'] = 'neutral'
+        self.assertEqual(self.check(dict(self.assign,tick=41,event='release',reason='first-flag-lost',range=None)),[])
+
+    def test_no_invented_start_at_tail_boundary(self):
+        self.assertEqual(self.check(self.decision,self.hold),[self.decision])
+        self.assertNotIn('start',self.history)
+        self.z['tick'] += 1
+        with self.assertRaises(ValueError):
+            self.check()
+
+    def test_reject_missing_event_id_substitution_and_sequence(self):
+        for rows in ([self.decision], [self.assign,self.decision],
+                     [self.decision,dict(self.hold,allyId='foreign')],
+                     [self.decision,dict(self.hold,sequence=0)]):
+            with self.subTest(rows=rows), self.assertRaises(ValueError):
+                self.history = {}
+                self.check(*rows)
+
+    def assign_at(self,tick):
+        self.z['tick'] = tick
+        self.check(dict(self.assign,tick=tick),self.decision,dict(self.hold,tick=tick))
+
+    def release_at(self,tick,reason):
+        self.z['tick'] = tick
+        self.check(dict(self.assign,tick=tick,event='release',reason=reason,range=None))
+
+    def test_assignment_requires_owned_flag_and_safe_healthy_roles(self):
+        for edit in (lambda z:z['flags'][0].update(owner='neutral'),
+                     lambda z:z['creeps'][1].update(hits=199),
+                     lambda z:z['creeps'][0].update(fatigue=1),
+                     lambda z:z['creeps'][1]['activeBodyParts'].update(heal=1),
+                     lambda z:z['creeps'][0]['activeBodyParts'].update(move=0),
+                     lambda z:z['creeps'][2].update(x=4,y=4),
+                     lambda z:z['creeps'][2].update(x=8)):
+            self.setUp()
+            edit(self.z)
+            with self.subTest(edit=edit), self.assertRaises(ValueError):
+                self.assign_at(4)
+
+    def test_required_assignment_and_ranking(self):
+        self.z['tick'] = 1
+        with self.assertRaisesRegex(ValueError,'missing escort'):
+            self.check()
+        self.z['creeps'].append(dict(self.z['creeps'][1],id='b',x=3,y=3))
+        self.birth['owners']['b'] = True
+        self.birth['roster']['b'] = dict(self.birth['roster']['a'])
+        with self.assertRaisesRegex(ValueError,'assignment'):
+            self.assign_at(4)
+
+    def test_false_releases_and_exact_timeout(self):
+        for reason in ('friendly-injured','partner-lost','first-flag-lost','engagement-ended'):
+            self.setUp()
+            self.assign_at(4)
+            with self.subTest(reason=reason), self.assertRaisesRegex(ValueError,'escort release'):
+                self.release_at(16,reason)
+        self.setUp()
+        self.assign_at(4)
+        with self.assertRaises(ValueError):
+            self.release_at(15,'timeout')
+        self.release_at(16,'timeout')
+        with self.assertRaisesRegex(ValueError,'assignment'):
+            self.assign_at(151)
+
+    def test_release_precedence(self):
+        for reason in ('friendly-injured','partner-lost','role-lost','first-flag-lost'):
+            self.setUp()
+            self.assign_at(4)
+            self.z['flags'][0]['owner'] = 'enemy'
+            healer,ally,_ = self.z['creeps']
+            if reason != 'first-flag-lost':
+                healer['activeBodyParts']['move'] = 0
+            if reason in ('friendly-injured','partner-lost'):
+                ally['hits'] = 0
+            if reason == 'friendly-injured':
+                healer['hits'] -= 1
+            with self.subTest(reason=reason):
+                self.release_at(16,reason)
+
+    def test_first_or_continuing_at_middle(self):
+        self.assign_at(151)
+        self.setUp()
+        self.assign_at(145)
+        for tick in range(146,152):
+            self.z['tick'] = tick
+            self.check(self.decision,dict(self.hold,tick=tick))
+        self.release_at(157,'timeout')
+
+    def test_gap_cannot_restore_availability_or_extend_timeout(self):
+        self.assign_at(399)
+        self.z['tick'] = 510
+        self.check()  # A release could have occurred in the gap.
+        with self.assertRaises(ValueError):
+            self.assign_at(511)
+        self.setUp()
+        self.assign_at(399)
+        self.z['tick'] = 510
+        with self.assertRaises(ValueError):
+            self.check(self.decision,dict(self.hold,tick=510))
+
+    def test_overlap_coalesces_only_matching_observations(self):
+        def row(tick,*events):
+            return dict(tick=tick,snapshots=[dict(raw=json.dumps(dict(self.z,tick=tick)))],
+                        diagnostics=[dict(raw=json.dumps(dict(d,tick=tick))) for d in events])
+        start = row(4,self.assign,self.decision,self.hold)
+        end = row(16,dict(self.assign,event='release',range=None,reason='timeout'))
+        audit['escort_history']([[end],[start,end],[start]],self.birth)
+        with self.assertRaisesRegex(ValueError,'conflicting'):
+            audit['escort_history']([[start,end],[row(16)]],self.birth)
+        with self.assertRaisesRegex(ValueError,'assignment'):
+            audit['escort_history']([[row(151,self.assign,self.decision,self.hold)],[start,end]],self.birth)
+
+    def unused_through(self,tick):
+        self.z['flags'][0]['owner'] = 'neutral'
+        for t in range(1,tick+1):
+            self.z['tick'] = t
+            self.check()
+        self.z['flags'][0]['owner'] = 'me'
+
+    def test_one_missing_tick_cannot_hide_both_assignment_and_release(self):
+        self.unused_through(400)
+        self.z['tick'] = 402
+        with self.assertRaisesRegex(ValueError,'missing escort event'):
+            self.check()
+
+    def test_one_missing_tick_allows_first_assignment_or_continuation(self):
+        self.unused_through(400)
+        self.assign_at(402)
+        self.release_at(414,'timeout')
+        self.setUp()
+        self.unused_through(400)
+        self.z['tick'] = 402
+        self.check(self.decision,dict(self.hold,tick=402))
+        self.release_at(413,'timeout')
+
+    def test_clipped_release_must_be_due(self):
+        self.unused_through(400)
+        with self.assertRaisesRegex(ValueError,'escort release'):
+            self.release_at(402,'timeout')
+        self.setUp()
+        self.unused_through(400)
+        self.z['flags'][0]['owner'] = 'enemy'
+        self.release_at(402,'first-flag-lost')
+        self.z['flags'][0]['owner'] = 'me'
+        with self.assertRaisesRegex(ValueError,'assignment'):
+            self.assign_at(500)
+
+    def test_clipped_release_requires_both_birth_roles(self):
+        for i,parts in [('h',{'move':1}),('h',{'heal':1}),('a',{'move':1}),
+                        ('a',{'attack':1,'move':1,'ranged_attack':1}),
+                        ('h',{'heal':1,'move':1,'attack':1})]:
+            self.setUp()
+            self.birth['roster'][i] = parts
+            self.z['creeps'][int(i=='a')]['activeBodyParts'] = parts
+            self.unused_through(400)
+            with self.subTest(actor=i,parts=parts), self.assertRaisesRegex(ValueError,'escort birth'):
+                self.release_at(402,'role-lost')
+
+    def test_clipped_release_can_lose_function_or_partner_after_assignment(self):
+        for reason in ('friendly-injured','partner-lost','role-lost'):
+            self.setUp()
+            self.unused_through(400)
+            self.z['flags'][0]['owner'] = 'neutral'
+            if reason == 'partner-lost':
+                self.z['creeps'].pop(1)
+            else:
+                self.z['creeps'][0]['activeBodyParts'].pop('heal')
+                if reason == 'friendly-injured':
+                    self.z['creeps'][0]['hits'] = 100
+            with self.subTest(reason=reason):
+                self.release_at(402,reason)
+
+    def test_two_missing_ticks_can_hide_final_release_but_never_reuse(self):
+        self.unused_through(400)
+        self.z['tick'] = 403
+        self.check()
+        with self.assertRaisesRegex(ValueError,'assignment'):
+            self.assign_at(404)
+
+    def test_unobserved_usage_is_optional_until_constrained(self):
+        self.unused_through(400)
+        self.z.update(tick=403)
+        self.z['flags'][0]['owner'] = 'neutral'
+        self.check()
+        self.z['flags'][0]['owner'] = 'me'
+        self.assign_at(404)
+
+    def test_single_skips_do_not_accumulate_into_a_hidden_lifecycle(self):
+        self.unused_through(400)
+        self.z['flags'][0]['owner'] = 'neutral'
+        self.z['tick'] = 402
+        self.check()
+        self.z['flags'][0]['owner'] = 'me'
+        self.z['tick'] = 404
+        with self.assertRaisesRegex(ValueError,'missing escort event'):
+            self.check()
+
+    def test_clipped_timeout_respects_previous_movement_and_latest_start(self):
+        self.unused_through(400)
+        self.z['tick'] = 413
+        self.check(self.decision,dict(self.hold,tick=413))
+        self.release_at(414,'timeout')
+        self.setUp()
+        self.unused_through(400)
+        self.z['tick'] = 403
+        self.check(self.decision,dict(self.hold,tick=403))
+        self.z['tick'] = 414
+        with self.assertRaises(ValueError):
+            self.check(self.decision,dict(self.hold,tick=414))
+
+    def test_previous_loss_excludes_hidden_assignment(self):
+        self.z['creeps'].pop(1)
+        self.unused_through(400)
+        with self.assertRaises(ValueError):
+            self.release_at(402,'partner-lost')
+
+    def test_known_pair_can_release_in_one_gap_but_cannot_restart(self):
+        self.assign_at(400)
+        self.z['tick'] = 402
+        self.check()
+        with self.assertRaisesRegex(ValueError,'assignment'):
+            self.assign_at(403)
+
+    def test_long_gap_is_bounded_and_timeout_does_not_override_injury(self):
+        self.unused_through(400)
+        self.z['tick'] = 1950
+        self.check(self.decision,dict(self.hold,tick=1950))
+        self.assertEqual(self.history['active'][('h','a')],set(range(1939,1950)))
+        self.z['creeps'][1]['hits'] -= 1
+        with self.assertRaisesRegex(ValueError,'escort release'):
+            self.release_at(1951,'timeout')
+        self.release_at(1951,'friendly-injured')
+
+
+class OrdinaryHealing(unittest.TestCase):
+    """Observable tick-40 layouts. Only the pinned single-actor choices are inputs."""
+    def setUp(self):
+        def actor(i,x,y,loss=0):
+            return dict(id=i,x=x,y=y,my=True,hits=1200-loss,hitsMax=1200,
+                        activeBodyParts={'heal':6} if i.startswith('h') else {'ranged_attack':6})
+        self.z = dict(flags=[],creeps=[actor('a',82,52,80),actor('b',80,52,67),actor('h1',83,52),
+                      actor('h2',81,51),actor('h3',83,51),dict(actor('enemy',78,55),my=False,
+                      activeBodyParts={'move':6,'ranged_attack':6})])
+        self.ordinary = dict(a=None,b=None,h1=('heal','a'),h2=('heal','a'),h3=('heal','a'))
+        self.calls = [('h1','a',0),('h3','a',0),('h2','b',0)]
+        self.modifier = 1
+
+    def stream(self):
+        rows = []
+        for i,j,rc in [('a',None,None),('b',None,None),*self.calls]:
+            action = dict(actionId=i+'#0',method='heal',target=dict(id=j))
+            rows.append(dict(type='action-decision',channel='healing',actorId=i,decisionId=i,actions=[action] if j else []))
+            if j:
+                rows.append(dict(type='action-attempt',channel='healing',actorId=i,decisionId=i,returnCode=rc,**action))
+            rows.append(dict(type='action-decision',channel='combat',actorId=i,actions=[]))
+        return rows
+
+    def check(self,rows=None):
+        roster = {c['id']:c['activeBodyParts'] for c in self.z['creeps']}
+        return audit['ordinary_healing'](self.z,self.stream() if rows is None else rows,roster,self.ordinary,
+                {'h1','h2','h3'},lambda i,a:(72 if a[0]=='heal' else 24)*self.modifier,self.modifier,str)
+
+    def test_stationary_donor_floor_and_order(self):
+        order,actions,reasons = self.check()
+        self.assertEqual(order[-1],'h2')
+        self.assertEqual(actions['h2'],('heal','b'))
+        self.assertEqual(reasons['h2'],'healing-redistribution')
+        self.calls[1:] = reversed(self.calls[1:])
+        with self.assertRaisesRegex(ValueError,'order'):
+            self.check()
+
+    def test_donor_requires_accepted_cover_even_when_deferred(self):
+        for rc in (-9,None,False):
+            self.calls[0] = ('h1','a',rc)
+            self.calls[2] = ('h2','b',0)
+            with self.subTest(rc=rc), self.assertRaisesRegex(ValueError,'choice'):
+                self.check()
+            self.calls[2] = ('h2','a',0)
+            self.assertEqual(self.check()[2]['h2'],'injured-ally-in-range')
+
+    def test_donor_threat_modifier_and_motion(self):
+        # 144 support covers 80 deficit + 60 ranged, but not another 10.
+        self.z['creeps'][-1]['activeBodyParts']['ranged_attack'] += 1
+        with self.assertRaises(ValueError):
+            self.check()
+        self.setUp()
+        self.modifier = .75
+        with self.assertRaises(ValueError):
+            self.check()
+        self.setUp()
+        for i in ('a','b','h1','h2'):
+            with self.subTest(mover=i), self.assertRaises(ValueError):
+                self.check([dict(channel='movement',type='action-attempt',actorId=i,returnCode=-9),*self.stream()])
+
+    def test_attempt_binding(self):
+        rows = self.stream()
+        rows[5]['actionId'] = 'h2#0'
+        with self.assertRaisesRegex(ValueError,'attempt order'):
+            self.check(rows)
+        with self.assertRaisesRegex(ValueError,'after movement'):
+            self.check([*self.stream(),dict(channel='movement',type='action-decision')])
+        rows = self.stream()
+        rows[5],rows[6] = rows[6],rows[5]
+        with self.assertRaisesRegex(ValueError,'attempt order'):
+            self.check(rows)
+
+    def covered(self):
+        a,b,h1,h2,h3,_ = self.z['creeps']
+        a.update(hits=1136)
+        b.update(hits=1200)
+        h1.update(x=80)
+        h2.update(y=52,hits=1128)
+        h3.update(x=30)
+        self.ordinary.update(h1=('heal','h2'),h2=('heal','h2'),h3=None)
+        self.calls = [('h1','h2',0),('h2','a',0),('h3',None,None)]
+
+    def test_covered_self_requires_accepted_direct_call(self):
+        self.covered()
+        self.assertEqual(self.check()[2]['h2'],'injured-ally-in-range')
+        self.calls[0] = ('h1','h2',-9)
+        with self.assertRaisesRegex(ValueError,'choice'):
+            self.check()
+        self.calls[1] = ('h2','h2',0)
+        self.assertEqual(self.check()[2]['h2'],'self-heal')
+
+    def test_covered_self_remaining_deficit_and_modifier(self):
+        self.covered()
+        self.z['creeps'][3]['hits'] = 1116
+        self.check()  # 84 missing, 72 scheduled, 12 remaining.
+        self.z['creeps'][3]['hits'] -= 1
+        with self.assertRaises(ValueError):
+            self.check()
+        self.covered()
+        self.modifier = .75
+        with self.assertRaises(ValueError):
+            self.check()
+
+    def test_covered_self_requires_strictly_more_useful_weapon_target(self):
+        self.covered()
+        self.z['creeps'][3]['hits'] = 1116
+        self.z['creeps'][0]['hits'] = 1188
+        with self.assertRaises(ValueError):
+            self.check()
+        self.covered()
+        self.z['creeps'][0]['activeBodyParts'] = {'move':6}
+        with self.assertRaises(ValueError):
+            self.check()
+
+
+class BaselineStream(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        # Exercise the actual logger's action IDs, CPU measurement and closure.
+        source = """
+          import {createReplayEvidenceLogger} from './src/debug/replay-evidence.js';
+          const logger=createReplayEvidenceLogger({runtimeBuildId:process.argv[1]});
+          logger.beginTick(40);
+          const move={method:'moveTo',targetKind:'score-flag',target:{id:'f',x:10,y:15}};
+          const d=logger.recordActionDecision({actorId:'a',phase:'movement',channel:'movement',
+              outcome:'selected',reason:'flag-fallback',actions:[move]});
+          logger.recordActionAttempt(d,0,move,0);
+          for(const [channel,reason] of [['healing','no-functioning-heal'],['combat','no-functioning-weapon']])
+              logger.recordActionDecision({actorId:'a',phase:'tactics',channel,outcome:'no-action',reason,actions:[]});
+          logger.recordCpuSample({limitKind:'ordinary-tick',elapsedNs:1234,limitNs:20000000});
+          logger.closeTick();
+        """
+        cls.output = subprocess.check_output(['node','--input-type=module','-e',source,build],cwd=ROOT,text=True)
+        cls.terrain = [[0]*100 for _ in range(100)]
+
+    def setUp(self):
+        self.z = dict(tick=40,type='game-state',phase='before-actions',buildId=build,selectedFlagId='f',
+                      creeps=[dict(id='a',my=True,x=1,y=1,activeBodyParts={'move':1})],
+                      flags=[dict(id='f',x=10,y=15)])
+        self.ds = [json.loads(row) for row in self.output.splitlines()]
+
+    def check(self):
+        return audit['baseline_actions'](self.z,self.ds,build,self.terrain)
+
+    def reject(self, edits):
+        for edit in edits:
+            self.setUp()
+            edit(self.z,self.ds)
+            with self.subTest(edit=edit), self.assertRaises((ValueError, KeyError, TypeError)):
+                self.check()
+
+    def test_ordinary_goal_and_no_raid(self):
+        self.assertEqual(self.check(),1234)
+
+    def test_conflicting_movement_and_tactics(self):
+        self.reject([lambda z,d: d[0].update(reason='flag-raid-route-step'),
+                     lambda z,d: d[0].update(reason='escort-approach'),
+                     lambda z,d: d[2].update(reason='healing-redistribution'),
+                     lambda z,d: d[3].update(reason='ranged-focus'),
+                     lambda z,d: d[0].update(detour={}),
+                     lambda z,d: d[0]['actions'][0].update(method='move'),
+                     lambda z,d: d[0]['actions'][0]['target'].update(x=11),
+                     lambda z,d: d[1].update(returnCode=True)])
+
+    def test_identity(self):
+        self.reject([lambda z,d: z.update(buildId='0'*64),
+                     lambda z,d: d[0].update(buildId='0'*64),
+                     lambda z,d: z['creeps'][0].update(my=False),
+                     lambda z,d: z['creeps'].append(dict(z['creeps'][0])),
+                     lambda z,d: d[1].update(actorId='other'),
+                     lambda z,d: d[1].update(actionId='40:1#0')])
+
+    def test_cpu_limits(self):
+        self.reject([lambda z,d: d[-2].update(elapsedNs=16000000),
+                     lambda z,d: d[-2].update(limitNs=1000000000,elapsedNs=80000000),
+                     lambda z,d: d[-2].update(elapsedNs=True),
+                     lambda z,d: d[-2].update(limitKind='first-tick'),
+                     lambda z,d: d[-2].update(unit='milliseconds'),
+                     lambda z,d: d.pop(-2)])
+
+    def test_required_coverage(self):
+        self.reject([lambda z,d: d.pop(), lambda z,d: d.pop(1), lambda z,d: d.pop(2),
+                     lambda z,d: d[-1].update(closed=False),
+                     lambda z,d: d[-1]['counts'].update({'action-attempt':0}),
+                     lambda z,d: d[1].update(sequence=0),
+                     lambda z,d: d[-1].update(lastSequence=99)])
+
+
+if __name__ == '__main__':
+    unittest.main()
