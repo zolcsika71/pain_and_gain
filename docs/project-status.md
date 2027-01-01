@@ -1,22 +1,63 @@
-# Current task — local worktree consolidation, 2026-12-19
+# Development baseline · 1 January 2027
 
-The isolated integration branch combines the published
-repository cleanup, original disabled cohort/tooling work and the trial's qualified
-ordinary healing, recovery and adaptive ranged allocation. Both source checkouts
-remain preserved. No new gameplay candidate, activation or match is authorized.
+**GO for local development.** The qualified [runtime](../src/debug/build-id.js) is
+`451ae1694e49a0344ac59ab0e1fdb616fe0e90cae9f1c5feba147dbff4722ffb`.
+The integration preserves the gameplay source and experiment settings.
 
-The [integration and migration record](architecture/worktree-consolidation-2026-12-19.md)
-records the source boundaries and validation gates. The tick-43 and command-72
-controls reproduce 712 and 140 projected useful HP, with all nine projected
-eliminations preserved. The fresh complete suite passes 10,108 tests, with zero
-failures, cancellations or skips; the external packet explains the 1,440-case net
-increase from the prior qualification. Publication and retirement remain separate
-future operations.
+## What is active
 
-The next action is to complete the local integration review and validation, then
-obtain separate authorization for publication and the directory migration. The
-following checkpoints retain their original historical next-task suggestions;
-this consolidation does not select or reopen any of those candidates.
+[Configuration](../src/config.js) enables only `oneHealerEscortExperiment`.
+The other 32 switches are false. Ordinary ranged allocation accounts for
+accepted melee focus damage and can finish a partially covered target when
+no whole shot remains. Raid support budgeting and assault continuity across
+flag reordering are retained behind disabled gates. Two-wing movement requires
+the adaptive switch to be explicitly false.
+
+[Adaptive positioning](architecture/adaptive-combat-positioning.md)
+stays disabled. Holding reduced exposure under continued pressure but cost
+a shot in four of five modeled responses. Anticipatory ranged healing remains
+on HOLD outside the baseline. **Healer Approach Safety Cycle 1 is closed and
+rejected** for retention and native calibration. Two local p95 gates failed,
+and one favorable exposure observation established no survival or healing
+benefit. The isolated candidate and its 10,558 tests are archived separately.
+
+## Qualification and limits
+
+The 30 December permanent-checkout integration passed **10,549 JavaScript
+tests** with zero failures, cancellations, skips or todos. All ordered cases
+matched the retained qualification after accounting for two directory-dependent
+test titles. Reuse rests on the identical baseline files and permissions.
+The 696 focused passes are separate coverage and must not be added to the
+suite count. The diagnostic suite now covers **64 Python checks**,
+including the 47 original checks.
+Full reproduction used Node 24.22.1, npm 11.19.1, a verified copy of six
+historical Git inputs and an external release-candidate-11 with its own
+Node 24.19.0. No result here establishes Arena CPU, native compatibility
+or competitive benefit.
+
+Synchronization, publication and native calibration remain **HOLD**.
+The baseline includes the local storage safeguards. The dated
+[M2h readiness design](architecture/replay-storage-v3-m2h-readiness-design-2026-10-07.md)
+is a hashed qualification input. Its staging notes describe October.
+M2h execution remains unqualified. The integration keeps the upstream
+storage checks and adds regressions for worker readiness. Publication
+requires separate approval and a review of inherited privacy risks.
+The supervised Test attempt remains unspent.
+
+## Next decision
+
+The [ordinary auditor](architecture/arena-evaluation-workflow.md#ordinary-diagnostic-build-binding)
+supports both the current and historical builds offline. Generated reviews
+and observations from older recordings provide no measurement of current
+native CPU or competitive benefit.
+
+No gameplay candidate is open. The next gameplay decision is to select
+one hypothesis and a test that can rule it out. Native calibration and
+further calibration tooling remain parked. See the [roadmap](competitive-milestones.md).
+
+The [December migration record](architecture/worktree-consolidation-2026-12-19.md)
+and all checkpoints below describe earlier states. Their proposed actions,
+test counts and build identities apply only to those states.
 
 ---
 
@@ -249,9 +290,8 @@ with the feature enabled and tick 55 with it disabled. Birth and observations ma
 through tick 11. Both owned all seven flags at tick 200. Each adapter completed
 nine stages and resumed with zero stage dispatches.
 
-Retain the private quiet-fixture result. The next local task is a matched
-post-capture contact case for the attack-reduction tradeoff. Arena CPU and
-competitive win rate remain unmeasured.
+This historical quiet fixture left the post-capture attack-reduction
+tradeoff open. Arena CPU and competitive win rate remain unmeasured.
 Results (local record) · Independent review (local record) · Checkpoint (local record).
 Enabled adapter qualification (local record).
 
@@ -3284,7 +3324,7 @@ guard-only distance cannot establish impossibility. These are necessary bounds,
 not supported joint routes or gameplay improvements.
 
 Continue only the already-declared optional union-mask witness in the existing
-`mixed-support-screen-20261108/staging-feasibility-20261108` packet. Hypothesis:
+evaluation packet. The hypothesis was that
 unchanged parent `eddac479` staging and assault controllers can turn a retained
 closed cohort into genuinely admitted four-melee same-focus contact by total
 observation 125 with at least 5 of the original 48 active ticks remaining.
@@ -3316,7 +3356,7 @@ Unconstrained north contact already requires44 more moves, leaving only9/6 ticks
 
 Parent working build eddac479; C1 17636537 and C2 0abeb9aa remain REJECTED inputs,
 not candidate keepers. No runtime candidate is authorized yet. Allowed edits:
-external existing packet's staging-feasibility-20261108 diagnostic scripts/results,
+the existing staging feasibility diagnostics and results,
 plus this checkpoint. Frozen input hashes: input-pins.json; prior evaluator remains
 2a4e681e, input2f926165, manifest a338e22a (full hashes in packet). New diagnostic
 script will be independently reviewed and hashed before first execution.
@@ -3403,7 +3443,7 @@ observed support, handing back to existing assembly. Preserve every dependant;
 do not remove closure/range gates or extend assault clocks.
 
 Parent working build **eddac479** (native Test **dc727b5d**); frozen source in the
-existing native packet's `mixed-support-screen-20261108/parent`. Allowed candidate
+existing native evaluation packet. Allowed candidate
 files: isolated `src/strategy/flag-raid.js`, `src/strategy/group-travel-detour.js`,
 new focused regression test; generated build ID only. No repo runtime changes
 until frozen evaluation and independent review pass. No config flag changes.

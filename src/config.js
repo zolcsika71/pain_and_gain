@@ -25,6 +25,8 @@ export const openingCentreRotationExperiment = false;
 export const openingArmyConcentrationExperiment = false;
 // Ordinary pure-melee approaches only; shares the existing two-pause budget.
 export const combatApproachSupportExperiment = false;
+// Ordinary ranged movement only. One verified post-escape approach may wait.
+export const adaptiveCombatPositioningExperiment = false;
 // Two supported tactical wings; all other movement experiments must be off.
 export const twoWingExperiment = false;
 // Compact reforms travel slots before a lane-preserving contact approach.

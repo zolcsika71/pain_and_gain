@@ -10,7 +10,7 @@ import {generateBuildId} from '../../tools/build-id.js';
 
 const tap='# tests 2\n# pass 2\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n';
 function fixture(t){
-    t.mock.method(fs,'statfsSync',()=>({bavail:200_000_000_000n,bsize:1n}));
+    const statfs=t.mock.method(fs,'statfsSync',()=>({bavail:200_000_000_000n,bsize:1n})).mock;
     const base=fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(),'cohort-batch-'))),root=path.join(base,'repo');
     t.after(()=>fs.rmSync(base,{recursive:true,force:true}));
     for(const dir of ['src/debug','tools','tests/unit'])fs.mkdirSync(path.join(root,dir),{recursive:true});
@@ -23,7 +23,7 @@ function fixture(t){
     const calls=[],env={PATH:path.dirname(process.execPath),LANG:'C',PAG_OPENING_COHORT_BASELINE:'/must/not/be/imported',NODE_OPTIONS:'--must-not-load'};
     const execute=(file,args,options)=>{calls.push({file,args,options});return {status:0,signal:null,stdout:args.includes('--test')?tap:'checked\n',stderr:''};};
     let next=0;
-    return {base,root,env,calls,execute,options:()=>({root,env,execute,output:path.join(base,`run${++next}`)})};
+    return {base,root,env,calls,execute,statfs,options:()=>({root,env,execute,output:path.join(base,`run${++next}`)})};
 }
 
 test('one batch runs tests then existing checks, records durations/logs and strips source overrides',async t=>{
@@ -169,7 +169,7 @@ test('passing scratch is disposed only when a bound review is recorded, and reus
 
 test('admission rejects low space before executing any child',async t=>{
     const f=fixture(t);
-    t.mock.method(fs,'statfsSync',()=>({bavail:1n,bsize:4096n}));
+    f.statfs.mockImplementation(()=>({bavail:1n,bsize:4096n}));
     const r=await runQualification(f.options());
     assert.equal(r.status,'failed');
     assert.match(r.failure,/Insufficient space/);
@@ -179,7 +179,7 @@ test('admission rejects low space before executing any child',async t=>{
 test('cohort reserve admits the exact combined peak and refuses one byte less',async t=>{
     const f=fixture(t),required=100_000_000_000+(128+2*4+32)*1024**2;
     let available=required-1;
-    t.mock.method(fs,'statfsSync',()=>({bavail:BigInt(available),bsize:1n}));
+    f.statfs.mockImplementation(()=>({bavail:BigInt(available),bsize:1n}));
     const denied=await runQualification(f.options());
     assert.equal(f.calls.length,0);
     assert.match(denied.failure,new RegExp(`available=${available} required=${required} missing=1`));
@@ -193,7 +193,7 @@ test('cohort reserve admits the exact combined peak and refuses one byte less',a
 test('cohort reserve rechecks after the retention scan before launching any child',async t=>{
     const f=fixture(t),o=f.options();
     let calls=0;
-    t.mock.method(fs,'statfsSync',directory=>{
+    f.statfs.mockImplementation(directory=>{
         assert(fs.existsSync(path.join(f.base,'.cohort-storage.lock')));
         assert.equal(directory,o.output);
         return {bavail:++calls===1?200_000_000_000n:100_000_000_000n,bsize:1n};
@@ -212,7 +212,7 @@ test('cohort reserve permits exact reuse but gates fresh commands on a reuse mis
     assert.equal((await runQualification(first)).status,'passed');
     const reuse=path.join(first.output,'receipt.json');
     f.calls.length=0;
-    const probe=t.mock.method(fs,'statfsSync',()=>({bavail:1n,bsize:1n}));
+    const probe=t.mock.fn(()=>({bavail:1n,bsize:1n}));f.statfs.mockImplementation(probe);
     const hit=await runQualification({...f.options(),reuse});
     assert.equal(hit.status,'passed');
     assert.equal(hit.mode,'reused');
@@ -227,7 +227,7 @@ test('cohort reserve permits exact reuse but gates fresh commands on a reuse mis
 test('cohort reserve fails closed on unavailable or unreliable filesystem measurements',async t=>{
     const f=fixture(t);
     let observation;
-    t.mock.method(fs,'statfsSync',()=>{
+    f.statfs.mockImplementation(()=>{
         if(!observation)throw Error('EIO');
         return observation;
     });
@@ -289,13 +289,48 @@ async function waitFor(condition,timeout=6000){
     const deadline=performance.now()+timeout;
     while(!condition()){if(performance.now()>deadline)throw Error('Timed out waiting for fixture state');await wait(20);}
 }
+function readWorkers(file){
+    const text=fs.readFileSync(file,'utf8');
+    let record;
+    try{record=JSON.parse(text);}catch(cause){
+        // The worker writes one flat object directly to the final path.
+        if(!text||(text.startsWith('{')&&!text.includes('}')))throw cause;
+        throw Error(`Malformed ${file}: ${cause.message}`,{cause});
+    }
+    const pids=[record?.runner,record?.worker,record?.descendant];
+    if(!pids.every(pid=>Number.isSafeInteger(pid)&&pid>1&&pid<=0x7fffffff)||new Set(pids).size!==3)
+        throw Error(`Invalid ${file}: expected distinct runner, worker and descendant PIDs`);
+    return record;
+}
+async function waitForWorkers(file,pending,{heartbeat,timeout=6000}={}){
+    const deadline=performance.now()+timeout;
+    let ended,cause;
+    pending?.then(result=>{
+        ended=Error(`Qualification ended before ${file} was ready: ${result.failure??result.status}`,{cause});
+    },error=>{ended=error;});
+    do{
+        if(ended)throw ended;
+        try{
+            const record=readWorkers(file);
+            if(heartbeat)fs.statSync(heartbeat);
+            return record;
+        }catch(error){
+            if(error.code!=='ENOENT'&&!(error instanceof SyntaxError))throw error;
+            cause=error;
+        }
+        const remaining=deadline-performance.now();
+        if(remaining<=0)break;
+        await wait(Math.min(20,remaining));
+    }while(performance.now()<deadline);
+    throw Error(`Timed out waiting for ${file}: ${cause.message}`,{cause});
+}
 function realProcessFixture(t,mode='ignore'){
     let dispose;
-    const f=fixture({after:fn=>{dispose=fn;}}),groups=[],descendants=[],goneGroups=new Set();
+    const f=fixture({mock:t.mock,after:fn=>{dispose=fn;}}),groups=[],descendants=[],goneGroups=new Set();
     t.after(async()=>{
         for(const entry of fs.readdirSync(f.base)){
             const file=path.join(f.base,entry,'scratch/workers.json');
-            if(fs.existsSync(file)){const {runner,descendant}=JSON.parse(fs.readFileSync(file));if(!groups.includes(runner))groups.push(runner);descendants.push(descendant);}
+            if(fs.existsSync(file)){const {runner,descendant}=readWorkers(file);if(!groups.includes(runner))groups.push(runner);descendants.push(descendant);}
         }
         for(const pid of groups){
             if(goneGroups.has(pid))continue;
@@ -329,8 +364,7 @@ test('real timed-out test descendants keep the storage lock until termination is
     const f=realProcessFixture(t),options={...f.options(),execute:undefined,stageTimeoutMs:1500};
     const pending=Promise.resolve(runQualification(options));
     const scratch=path.join(options.output,'scratch'),workers=path.join(scratch,'workers.json'),lock=path.join(f.base,'.cohort-storage.lock');
-    await waitFor(()=>fs.existsSync(workers)&&fs.existsSync(path.join(scratch,'heartbeat')));
-    const {descendant}=JSON.parse(fs.readFileSync(workers));
+    const {descendant}=await waitForWorkers(workers,pending,{heartbeat:path.join(scratch,'heartbeat')});
     assert(alive(descendant));
     assert(fs.existsSync(lock),'lock must be held while the command family is live');
     const result=f.record(await pending);
@@ -375,7 +409,7 @@ test('a zero-exit leader cannot pass with surviving descendants',async t=>{
     assert.equal(result.status,'failed');assert.equal(result.steps[0].exitCode,0);
     assert.match(result.steps[0].error,/unfinished descendants/);
     assert(result.steps[0].exitConfirmed);
-    const {descendant}=JSON.parse(fs.readFileSync(path.join(o.output,'scratch/workers.json')));
+    const {descendant}=readWorkers(path.join(o.output,'scratch/workers.json'));
     assert(!alive(descendant));assert(!fs.existsSync(path.join(f.base,'.cohort-storage.lock')));
 });
 
@@ -402,8 +436,8 @@ test('an unowned synchronous PID is never signaled and cannot release admission'
 test('unconfirmed termination retains its lock even when command-log persistence fails',async t=>{
     const f=realProcessFixture(t),o={...f.options(),execute:undefined,stageTimeoutMs:1500};
     const pending=runQualification(o),scratch=path.join(o.output,'scratch'),lock=path.join(f.base,'.cohort-storage.lock');
-    await waitFor(()=>fs.existsSync(path.join(scratch,'workers.json')));
-    const {runner,descendant}=JSON.parse(fs.readFileSync(path.join(scratch,'workers.json'))),nativeKill=process.kill.bind(process),nativeWrite=fs.writeFileSync;
+    const {runner,descendant}=await waitForWorkers(path.join(scratch,'workers.json'),pending);
+    const nativeKill=process.kill.bind(process),nativeWrite=fs.writeFileSync;
     let killSent=false;
     const probing=t.mock.method(process,'kill',(pid,signal)=>{
         if(pid===-runner&&signal===0&&killSent)throw Object.assign(Error('injected unknown group'),{code:'EPERM'});
@@ -491,4 +525,75 @@ test('transient EPERM before a clean group exit is unresolved rather than a qual
     assert(result.steps.every(step=>step.exitConfirmed&&step.error===null));
     assert(result.steps.flatMap(step=>step.processes).some(p=>p.lastProbeError==='EPERM'));
     assert(!fs.existsSync(path.join(f.base,'.cohort-storage.lock')));
+});
+
+const workerRecord={runner:42,worker:43,descendant:44};
+function workerFile(t){return path.join(fixture(t).base,'workers.json');}
+
+test('worker readiness returns a valid record from the successful read',async t=>{
+    const file=workerFile(t);
+    fs.writeFileSync(file,JSON.stringify(workerRecord));
+    const reading=waitForWorkers(file);
+    fs.unlinkSync(file);
+    assert.deepEqual(await reading,workerRecord);
+});
+
+test('worker readiness tolerates an empty file and partial keys or PID values',async t=>{
+    const file=workerFile(t),text=JSON.stringify(workerRecord);
+    for(const n of [0,5,10,11,text.length-1]){
+        fs.writeFileSync(file,text.slice(0,n));
+        const reading=waitForWorkers(file);
+        fs.appendFileSync(file,text.slice(n));
+        assert.deepEqual(await reading,workerRecord);
+    }
+});
+
+test('worker readiness waits for delayed publication and the required heartbeat',async t=>{
+    const file=workerFile(t),heartbeat=file+'.heartbeat';
+    const reading=waitForWorkers(file,undefined,{heartbeat});
+    fs.writeFileSync(file,JSON.stringify(workerRecord));
+    await assert.rejects(waitForWorkers(file,undefined,{heartbeat,timeout:0}),/Timed out.*heartbeat/);
+    fs.writeFileSync(heartbeat,'x');
+    assert.deepEqual(await reading,workerRecord);
+});
+
+test('worker readiness reports permanently malformed JSON with the file and cause',async t=>{
+    const file=workerFile(t);
+    fs.writeFileSync(file,'{"runner":}');
+    await assert.rejects(waitForWorkers(file),error=>
+        error.message.includes('Malformed '+file)&&error.cause instanceof SyntaxError);
+});
+
+test('worker readiness rejects incomplete or unsafe PID records',async t=>{
+    const file=workerFile(t);
+    const unsafe=[0,1,-1,2.5,2**32].map(runner=>({...workerRecord,runner}));
+    for(const record of [null,{},{runner:42,worker:43},{...workerRecord,worker:'43'},{...workerRecord,descendant:42},...unsafe]){
+        fs.writeFileSync(file,JSON.stringify(record));
+        await assert.rejects(waitForWorkers(file),/Invalid .*workers.json.*runner, worker and descendant PIDs/);
+    }
+});
+
+test('worker readiness times out explicitly on missing or persistently truncated metadata',async t=>{
+    const file=workerFile(t);
+    await assert.rejects(waitForWorkers(file,undefined,{timeout:1}),error=>
+        error.message.includes('Timed out waiting for '+file)&&error.cause.code==='ENOENT');
+    fs.writeFileSync(file,'{"runner":');
+    await assert.rejects(waitForWorkers(file,undefined,{timeout:1}),error=>
+        error.message.includes('Timed out waiting for '+file)&&error.cause instanceof SyntaxError);
+});
+
+test('worker readiness propagates filesystem errors other than absence',async t=>{
+    const file=workerFile(t);
+    fs.mkdirSync(file);
+    await assert.rejects(waitForWorkers(file),{code:'EISDIR'});
+});
+
+test('worker readiness stops when the real process exits before publication',async t=>{
+    const file=workerFile(t),child=spawn(process.execPath,['-e','process.exit(7)']);
+    const pending=new Promise((resolve,reject)=>{
+        child.once('error',reject);
+        child.once('close',code=>resolve({failure:'exit '+code}));
+    });
+    await assert.rejects(waitForWorkers(file,pending),/Qualification ended before .*workers.json was ready: exit 7/);
+    assert.equal(child.exitCode,7);
 });

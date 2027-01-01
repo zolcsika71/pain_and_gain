@@ -1,25 +1,15 @@
 # Foreground autonomous Arena evaluation
 
-The matched generated pair first observed ownership of flag `n` at tick 15
-with the feature enabled and tick 55 with it disabled. Birth and observations matched
-through tick 11. Both owned all seven flags at tick 200. Each adapter completed
-nine stages and resumed with zero stage dispatches.
-
-Retain the private quiet-fixture result. The next local task is a matched
-post-capture contact case for the attack-reduction tradeoff. Arena CPU and
-competitive win rate remain unmeasured.
-Results (local record) · Independent review (local record) · Checkpoint (local record).
-Enabled adapter qualification (local record).
-Retained window audits (local record).
-Opening audit (local record).
-Original audit refusal (local record).
-Previous ordered qualification (local record).
+**Native calibration is on HOLD.** The ordinary diagnostic auditor supports
+the [current runtime](../project-status.md) and its historical profile
+[offline](#ordinary-diagnostic-build-binding). No native run has qualified
+the current profile. The supervised attempt remains unspent.
 
 Previous checkpoint (2026-11-16): [private ranged-guidance primary](flag-raid-2026-10-28.md#supported-ranged-guidance--private-local-pass-2026-11-16)
 passes fixed bow1 progress with zero support failures. The one-expression change
 and build identity remain external; root layout/config/commands are unchanged.
 Ownership proxies tied and later cycling persisted. At that checkpoint, next was
-focused regression and the normal/health125 comparison now completed above.
+focused regression and the normal/health125 comparison.
 Earlier portable failures below retain their original decisions and boundaries.
 
 The WebStorm Codex session investigates and chooses gameplay changes, operates
@@ -319,8 +309,8 @@ prohibit continuation. Receipts and next task (local record).
 Keep one strategic candidate in progress, selected from the current project
 checkpoint. Finish its discriminating evaluation or record a precise external
 blocker before opening another strategy branch. Use [project status](../project-status.md)
-for the current executable task. Exact current normal and initial-refusal slices
-pass within their stated limits; other branch positives remain unqualified.
+for the next decision. Earlier normal and initial-refusal results apply only
+to the builds and slices reviewed at the time.
 
 Use two independent review gates per bounded experiment: review the complete
 hypothesis/source/evaluator/check selection before execution, then actual results,
@@ -513,6 +503,18 @@ middle window. Select and deduplicate native descriptors using the existing
 response. Each middle reader request is limited to250 ticks and three native
 chunks. No replay/action rerun, cache discovery or managed import is implied.
 
+### Ordinary diagnostic build binding
+
+Offline non-raid review accepts two exact source digests. The permanent runtime
+`451ae1694e49a0344ac59ab0e1fdb616fe0e90cae9f1c5feba147dbff4722ffb`
+and the historical runtime
+`a11c1a24623ce2e984bc571bfe2d7af11f2b7ede4d8913db85f6520b04e09342`
+both require configuration SHA-256
+`9f6f40789fc914e07f2bc83164ab2b8e9c32ee496beecf1d23a32718d367c6e8`.
+The reviewer checks the complete restored inventory, rehashes the trial
+sources and compares the generated module byte for byte. Matching settings
+alone cannot admit a different build.
+
 For diagnostic review, pin [the slot runner](../../tools/arena-evaluation-review.py)
 as `executionHelpers["review-slot.py"]` and [the auditor](../../tools/arena-evaluation-audit.py)
 in `workflowPins` before reserving a Test. Keep the session plan, collecting state,
@@ -522,20 +524,37 @@ sources and the separately pinned trial config and build module. Missing evidenc
 unknown settings or a build mismatch stop review. Comparison sessions retain
 the installed strict runner.
 
-The exact `a11c1a24623ce2e984bc571bfe2d7af11f2b7ede4d8913db85f6520b04e09342`
-baseline enables one healer escort and disables flag raid and group detour.
-It must omit raid and detour state. Each selected tick still needs a bound
+Both ordinary profiles enable only one healer escort and must omit raid
+and detour state. Each selected tick needs a bound
 before-action snapshot, complete decision and attempt evidence, CPU and closure.
 The reviewer checks ordinary movement goals, direct healer steps, birth and
-ownership, registered flags, terrain, and the pinned healing and attack audits.
+ownership, registered flags, terrain, healing and attacks.
 An opaque `moveTo` goal supplies no route, arrival or execution credit.
 
-The pinned healing auditor predates ordinary allocation. For this baseline
-only, the reviewer adapts its expected order, choices and reasons in memory.
+The reviewer binds the account, opponent, terminal result and bounded log
+descriptors to the reservation. It checks each reader request, report,
+extraction hash and selected tick against the retained console. A duplicate
+wire record still fails if extraction collapsed it. Within each window
+every tick needs exactly one snapshot and a complete ordered stream.
+The current profile requires integer call returns and CPU limits of
+1,000,000,000 ns on tick one and 100,000,000 ns thereafter. Ordinary
+samples must stay below 80 ms. The terminal tick remains unobserved.
+
+Historical combat uses the pinned focus checker. Current combat independently
+reconstructs [ordinary targeting](../../src/tactics/combat.js) in tactical
+order. Only accepted earlier attacks fund coverage. A redirect that depends
+on ranged damage must retain coverage after a one-cell step and may occur
+once per tick. The checker accounts for modifiers, enemy healing, pending
+weapons and the final partial shot. These are intent checks. They do not
+establish damage or kills.
+
+The pinned healing auditor predates ordinary allocation. For both ordinary
+profiles the reviewer adapts its expected order, choices and reasons in memory.
 The installed helper stays unchanged. Its exact SHA-256 and unique binding
 sites are required. A revision needs another review. The same checker runs
 in the window audits and the installed healing stage. It retains the helper's
-observation, call, capacity and combat checks. It reconstructs the
+observation, call and capacity checks. Verified heal choices constrain
+the corresponding combat checker. It reconstructs the
 [ordinary policy](../../src/tactics/healing-coordination.js) from birth parts,
 current positions, active parts, flag modifiers and movement calls. One
 stationary donor can act last. Its original target must retain accepted
@@ -580,7 +599,18 @@ engine's locale and ICU version have not been independently observed.
 
 Run the [focused checks](../../tests/unit/arena-evaluation-baseline.test.py)
 from the repository root with `python3.12 -B tests/unit/arena-evaluation-baseline.test.py`
-and Node on PATH. Generated qualification grants no start authority.
+and Node on PATH. The [offline fixture](../../tests/fixtures/ordinary-diagnostics.mjs)
+runs the current loop with mocked Arena calls and CPU. The 31 December
+qualification exercised the reader, opening, tail, healing and middle stages
+on generated data. Six older non-raid recordings supplied 600 snapshots
+for fresh loop decisions. Their original identities and measured CPU belong
+only to the older builds. No current native capture was verified.
+
+Native calibration remains on HOLD. A future session needs separately
+reviewed runner and auditor pins, compatible execution and retrieval helpers,
+the existing Node and Python dependencies, storage checks, a fresh bounded
+plan and explicit authority. No runtime change was required for offline
+review. Generated evidence grants no start authority.
 
 The reviewed raid configuration retains the installed raid, pairing, travel,
 healing and lifecycle audits in every applicable window. Its detour audit
@@ -1653,7 +1683,7 @@ was freshly verified. The original06:18:50UTC deadline had expired; no launch or
 budget reset occurred. Normal `restored` and `close` commands reconciled game01,
 restored both40-file profiles inactive and released only this session's lease.
 An independent reviewer verified currentnull/sourceRestoredtrue, zero starts and
-unchanged plan/deadline. `owned-target-travel/resume-20261030.json` retains this
+unchanged plan and deadline. The session record retains this
 closeout and a pending one-hour/ten-Test-game renewal request for the same sealed
 builds and acceptance gates. It grants no renewal itself. Nine earlier starts
 remain consumed; no additional gameplay candidate is proposed. Task-created
@@ -2060,7 +2090,7 @@ pool, and no unseen competitive opponent is claimed.
 
 A new explicit user request authorized one native Fame series, at most10 rounds,
 30minutes and zero retries; it did not reset the completed30-Test run. The
-external `fame-20261031/fame-control.mjs` reuses the existing writer lock,
+external controller reuses the existing writer lock,
 client owner record, registry guards, profile stores, build verification and
 atomic publication. It records launch intent before START/PLAY, binds the actual
 series ID, blocks rebinding/ambiguous retry, and restores/releases after closure.

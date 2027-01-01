@@ -2,20 +2,9 @@
 
 This folder holds descriptions of the bot and its integrations, plus validation and replay-review records. Design descriptions explain how the project works; evidence records describe what particular tests and replays did or did not establish.
 
-The matched generated pair first observed ownership of flag `n` at tick 15
-with the feature enabled and tick 55 with it disabled. Birth and observations matched
-through tick 11. Both owned all seven flags at tick 200. Each adapter completed
-nine stages and resumed with zero stage dispatches.
-
-Retain the private quiet-fixture result. The next local task is a matched
-post-capture contact case for the attack-reduction tradeoff. Arena CPU and
-competitive win rate remain unmeasured.
-Results (local record) · Independent review (local record) · Checkpoint (local record).
-Enabled adapter qualification (local record).
-Retained window audits (local record).
-Opening audit (local record).
-Original audit refusal (local record).
-Previous ordered qualification (local record).
+Start with [project status](../project-status.md) for the qualified runtime,
+activation defaults and current holds. Use the router below for contracts.
+Dated trial suggestions are historical.
 
 ## Task router
 
@@ -222,6 +211,7 @@ and targeted investigation, not another automatic catalogue or retrieval service
 - [screeps-squads-and-pairing.md](screeps-squads-and-pairing.md) — reference material for squad and pairing behavior.
 - [supported-contest-objective-2026-10-16.md](supported-contest-objective-2026-10-16.md) — isolated-occupant stand-off design, subsequent inactive integration, shared validated travel and limited live observations.
 - [squad-pair-experiment-2026-10-02.md](squad-pair-experiment-2026-10-02.md) — disabled one-pair movement policy, precedence, bounded recovery, local validation, and limited live opening screen.
+- [Adaptive combat positioning](adaptive-combat-positioning.md) — disabled ranged approach experiment and its exposure and firing tradeoffs.
 - [combat-positioning-validation.md](combat-positioning-validation.md) — build-specific movement, healer, and flag-allocation validation, including unresolved live-evidence limits.
 - [pure-healer-pressure-retreat-2026-10-16.md](pure-healer-pressure-retreat-2026-10-16.md) — bounded healer escape preserving useful healing bands; recorded exposure, generated checks and no survival claim.
 - [healer-useful-closing-test-only-2026-10-17.md](healer-useful-closing-test-only-2026-10-17.md) — default-off runtime integration of the tested range-two close; prospective healing, convergence limits, movement priority and exact rollback contract.

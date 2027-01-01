@@ -264,6 +264,27 @@ export function planFlagContest(o, previous, previousFrame, { read, occupied, gr
         // gate only; the optional mixed fallback has its own admission policy.
         const ordinaryRejections = {};
         const reject = reason => { ordinaryRejections[reason] = (ordinaryRejections[reason] ?? 0) + 1; };
+        // Rank within each tactical tier before paying for support. After a
+        // stall, prefer another objective within the same tier. Once a proof
+        // succeeds the entire remaining budget belongs to movement.
+        const stalled = previous?.phase === 'cooldown' ? previous.stalledFlagId : undefined;
+        const choose = (ordinary = false) => {
+            choices.sort((a, b) => Number(a.localDefense) - Number(b.localDefense) ||
+                (a.mode === 'stage') - (b.mode === 'stage') || (b.mode === 'contest') - (a.mode === 'contest') ||
+                (a.mode === 'contest' ? b.swing - a.swing || a.distance - b.distance :
+                    a.spread - b.spread || a.distance - b.distance || b.swing - a.swing) ||
+                order(a.flag, b.flag) || order(a.group[0], b.group[0]));
+            const supported = c => {
+                if (independentSupport(c.group)) return true;
+                if (ordinary) reject('partition-support');
+                return false;
+            };
+            const selected = stalled === undefined ? choices.find(supported) :
+                choices.find(c => c.flag.id !== stalled && supported(c)) ??
+                choices.find(c => c.flag.id === stalled && supported(c));
+            choices.length = 0;
+            return selected;
+        };
         const collectChoices = (targets, assembledOnly = false) => {
             for (const f of targets) {
                 const contact = guarded(f);
@@ -326,8 +347,6 @@ export function planFlagContest(o, previous, previousFrame, { read, occupied, gr
                     // penalty. Keep the same observed opposition and strict
                     // margin after that single ownership change as well.
                     if (capturedPower && !strength(g, a.opposition, ...capturedPower).favourable) { reject('capture-strength'); continue; }
-                    // Pay support proofs only for otherwise eligible ownership.
-                    if (!independentSupport(g)) { reject('partition-support'); continue; }
                     choices.push({ flag: f, group: g, assessment: a, mode: staging ? 'stage' : contact ? 'contest' : 'travel',
                         localDefense,
                         swing: f.scorePerTick * (f.my === undefined ? 1 : 2), distance: range(h, f),
@@ -336,7 +355,8 @@ export function planFlagContest(o, previous, previousFrame, { read, occupied, gr
             }
         };
         collectChoices(objectives);
-        if (!choices.length && localGroup && groupTravelDetour && tick > 1 && income[0] < income[1]) {
+        let selected = choose(true);
+        if (!selected && localGroup && groupTravelDetour && tick > 1 && income[0] < income[1]) {
             // Keep original three-ranged/healer choices first. Local recovery
             // takes the complete already-supported weapon neighborhood instead
             // of importing a distant third ranged unit or stranding a follower.
@@ -363,24 +383,25 @@ export function planFlagContest(o, previous, previousFrame, { read, occupied, gr
                     // stand-off damage credit. No contact permission is added.
                     const a = assess(f, g);
                     if (!a.favourable || !strength(g, a.opposition, ...capturedPower).favourable) continue;
-                    if (!independentSupport(g)) continue;
                     choices.push({flag: f, group: g, assessment: a, mode: 'travel', localMixed: true,
                         localDefense: false, swing: f.scorePerTick * (f.my === undefined ? 1 : 2),
                         distance: range(g[0], f), spread: Math.max(...g.slice(1).map(c => range(c, g[0])))});
                 }
             }
+            selected = choose();
         }
         // Recover small quiet objectives only after every original ranged or
         // local-group choice fails. Require current range-three support rather
         // than starting another assembly. Reuse strength and fixed clocks;
         // this ranged recovery grants no new contact or defense admission.
-        if (!choices.length && tick > 1 && income[0] < income[1]) {
+        if (!selected && tick > 1 && income[0] < income[1]) {
             collectChoices(flags.filter(f => f.scorePerTick === 3 && f.my !== true && !guarded(f)), true);
+            selected = choose(true);
         }
         // Last refusal: use an already supported local melee formation against
         // one isolated melee guard. Keep the original strength factor and clock;
         // ranged/mixed groups above never acquire melee damage credit.
-        if (!choices.length && localGroup && groupTravelDetour && tick > 1 && income[0] < income[1]) {
+        if (!selected && localGroup && groupTravelDetour && tick > 1 && income[0] < income[1]) {
             const groups = healers.map(h => {
                 const melee = friends.filter(c => health(c) && pure(c, 'attack') && range(c, h) <= 3).sort(order);
                 const g = [h, ...melee];
@@ -397,32 +418,23 @@ export function planFlagContest(o, previous, previousFrame, { read, occupied, gr
                         const a = assess(f, g, false, true);
                         if (!isolatedMelee(f, a) || range(a.opposition[0], f) !== 0 || !a.favourable ||
                             !strength(g, a.opposition, modifiers(true, f), modifiers(false, f), true).favourable) continue;
-                        if (!independentSupport(g)) continue;
                         choices.push({flag: f, group: g, assessment: a, mode: staging ? 'stage' : 'contest', localMelee: true,
                             localDefense: false, swing: f.scorePerTick * 2, distance: range(g[0], f), spread: Math.max(...g.slice(1).map(c => range(c, g[0])))});
                     }
                 }
+                return choose();
             };
-            collectMelee(objectives);
+            selected = collectMelee(objectives);
             // Keep every existing choice first. A guarded three-point flag is
             // a final recovery tier under the same strength/support/clock gates.
-            if (!choices.length && groups.length) collectMelee(flags.filter(f => f.scorePerTick === 3));
+            if (!selected && groups.length) selected = collectMelee(flags.filter(f => f.scorePerTick === 3));
             // Only after all local choices fail, reuse quiet bounded staging.
             // Handoff spends the same clock and retains the same four actors.
-            if (!choices.length && groups.length) collectMelee(objectives, true);
-            if (!choices.length && groups.length) collectMelee(flags.filter(f => f.scorePerTick === 3), true);
+            if (!selected && groups.length) selected = collectMelee(objectives, true);
+            if (!selected && groups.length) selected = collectMelee(flags.filter(f => f.scorePerTick === 3), true);
         }
-        choices.sort((a, b) => Number(a.localDefense) - Number(b.localDefense) ||
-            (a.mode === 'stage') - (b.mode === 'stage') || (b.mode === 'contest') - (a.mode === 'contest') ||
-            (a.mode === 'contest' ? b.swing - a.swing || a.distance - b.distance :
-                a.spread - b.spread || a.distance - b.distance || b.swing - a.swing) ||
-            order(a.flag, b.flag) || order(a.group[0], b.group[0]));
-        if (!choices.length) return objectives.length ? { state: null, moves: new Map(),
+        if (!selected) return objectives.length ? { state: null, moves: new Map(),
             diagnostic: { phase: 'raid', reason: 'no-supported-advantage', income, work, ordinaryRejections } } : none();
-        // After a stalled episode, try an already eligible alternative once.
-        // Keep ordinary ranking within that set and retry the original if alone.
-        const selected = previous?.phase === 'cooldown' && previous.stalledFlagId !== undefined ?
-            choices.find(c => c.flag.id !== previous.stalledFlagId) ?? choices[0] : choices[0];
         ({ flag, group, assessment, mode, localMixed = false, localMelee = false } = selected);
     }
     if (mode === 'contest' && group.some(c => range(c, flag) > 32)) return withdraw('objective-leash');
@@ -487,21 +499,25 @@ export function planFlagContest(o, previous, previousFrame, { read, occupied, gr
         ...marker() };
     let moves = new Map(group.map(c => [c.id, null]));
     const reserved = new Set();
-    const detour = groupTravelDetour ? planGroupTravelDetour(o, {state, moves, diagnostic}, {read, meleeGuard}) : null;
+    // Field geometry determines the actual cost. Reserve the balance for
+    // both selectors and publish no moves if even one check cannot run.
+    const supportBudget = {remaining: flagContestLimits.supportPairs - work.supportPairs, exhausted: false};
+    const detour = groupTravelDetour ? planGroupTravelDetour(o, {state, moves, diagnostic}, {read, meleeGuard, supportBudget}) : null;
     if (detour) {
         diagnostic.detour = {status: detour.status, reason: detour.reason, work: detour.work};
-        if (Object.entries(detour.work).some(([key, value]) => value > groupDetourLimits[key])) return withdraw('work-limit');
+        // An unavailable staging route can already have tested steps.
+        work.supportPairs += detour.work.supportPairs;
+        work.neighbours += detour.work.neighbours;
+        if (supportBudget.exhausted || Object.entries(detour.work).some(([key, value]) => value > groupDetourLimits[key])) return withdraw('work-limit');
     }
     const supported = (actor, next) => {
         if (!assembled) return range(actor, healer) > 3 || range(next, healer) <= 3;
-        return supportedGroupStep(actor, next, group, moves, work);
+        return supportedGroupStep(actor, next, group, moves, work, supportBudget);
     };
     // Stage the healer first, then let guns follow only into observed vacancies.
     // The same pair proof covers every independent move/stay outcome.
     if (detour?.status === 'planned') {
         moves = detour.moves;
-        work.neighbours = detour.work.neighbours;
-        work.supportPairs += detour.work.supportPairs;
     } else for (const c of mode === 'stage' && assembled ? group : [...guns, healer]) {
         if (arrivalWait !== null || c.fatigue || c === healer && !assembled) continue;
         const target = !assembled ? healer : focus;
@@ -520,7 +536,10 @@ export function planFlagContest(o, previous, previousFrame, { read, occupied, gr
                 !assembled || mode !== 'contest' ? margin(p) < 8 : c === healer ? margin(p) < 1 :
                 armed.some(e => parts.get(e.id).attack && range(p, e) <= 1 + (parts.get(e.id).move ? 1 : 0))) continue;
             // Check the changing pair only; earlier pairs were already certified.
-            if (!supported(c, p)) continue;
+            if (!supported(c, p)) {
+                if (supportBudget.exhausted) return withdraw('work-limit');
+                continue;
+            }
             if (!best || distance < best.distance || distance === best.distance && manhattan < best.manhattan) best = { p, distance, manhattan };
         }
         if (best) { moves.set(c.id, best.p); reserved.add(cell(best.p)); }

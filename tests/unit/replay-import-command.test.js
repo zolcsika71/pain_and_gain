@@ -121,7 +121,7 @@ for(const corruption of ['encoding','child','ordinal','body','checkpoint-path'])
 test('source and decoded limits and finite tick spans reject without mutation',async t=>{
     const f=await fixture(t),q=f.write('oversize_0',log());fs.writeFileSync(path.join(f.sourceRoot,q.sourceFile),Buffer.alloc(1048577));await rejectUnchanged(f,q,'RESOURCE_LIMIT');
     fs.writeFileSync(path.join(f.sourceRoot,q.sourceFile),cacheFrame({1:'x'.repeat(4194305)}));await rejectUnchanged(f,q,'UNSUPPORTED_TRANSPORT');
-    const v=log({map:false,tick:1,diagnostics:false}),other=log({map:false,tick:10002,diagnostics:false});fs.writeFileSync(path.join(f.sourceRoot,q.sourceFile),cacheFrame({1:v[1],10002:other[10002]}));await rejectUnchanged(f,q,'UNSUPPORTED_TRANSPORT');
+    const v=log({map:false,tick:1,diagnostics:false}),other=log({map:false,tick:10002,diagnostics:false});fs.writeFileSync(path.join(f.sourceRoot,q.sourceFile),cacheFrame({1:v[1],10002:other[10002]},{time:1}));await rejectUnchanged(f,q,'UNSUPPORTED_TRANSPORT');
     fs.writeFileSync(path.join(f.sourceRoot,q.sourceFile),cacheFrame(Buffer.from([123,34,49,34,58,34,255,34,125])));await rejectUnchanged(f,q,'UNSUPPORTED_TRANSPORT');
 });
 test('claim binding and claimedAt corruption cannot bypass read-only consumer gates',async t=>{

@@ -393,6 +393,150 @@ test('real runTick: melee-backed spillover reevaluates accepted, rejected and un
     }
 });
 
+function focusedVolley({ hits = 30, result = 0, shooters = 1, spare = true, focus = true } = {}) {
+    const s = setup(1, 30);
+    const fighter = unit('f', 2, 1, { attack: 1 }, s.calls);
+    fighter.returnCode = result;
+    Object.assign(s.b, { y: 2, hits });
+    const bows = Array.from({ length: shooters }, (_, i) =>
+        unit('bow' + i, 0, i, { ranged_attack: 1 }, s.calls));
+    const enemies = [s.a, s.b];
+    if (spare) enemies.push(unit('c', 3, 3, {}, s.calls, { my: false, hits: 30 }));
+    s.creeps = [s.m, fighter, ...bows, ...enemies];
+    const state = observe(s);
+    assert.equal(selectCombatDecision(fighter, enemies, null).actions[0].target, s.a);
+    executeTactics(state.myCreeps, enemies, [], null, state, false, false, false, null,
+        focus ? { participants: [fighter], target: s.b } : null);
+    return s.calls;
+}
+
+test('executor: a focused 30-damage melee hit fills the 30-HP alternative', () => {
+    assert.deepEqual(focusedVolley(), [
+        ['m', 'attack', 'a'], ['f', 'attack', 'b'], ['bow0', 'rangedAttack', 'c'],
+    ]);
+    assert.deepEqual(focusedVolley({ focus: false }), [
+        ['m', 'attack', 'a'], ['f', 'attack', 'a'], ['bow0', 'rangedAttack', 'b'],
+    ]);
+});
+
+test('executor: a partial focus hit leaves room for exactly one full shot at 40 HP, not 39', () => {
+    assert.equal(lastRanged(focusedVolley({ hits: 40 })), 'b');
+    assert.equal(lastRanged(focusedVolley({ hits: 39 })), 'c');
+});
+
+test('executor: rejected focus leaves capacity, unknown focus cannot establish spare HP', () => {
+    assert.equal(lastRanged(focusedVolley({ result: -9 })), 'b');
+    assert.equal(lastRanged(focusedVolley({ result: null })), 'c');
+});
+
+test('executor: focused capacity and future reservations are recomputed for each melee-backed redirect', () => {
+    assert.deepEqual(focusedVolley({ hits: 40, shooters: 3 }).slice(2), [
+        ['bow0', 'rangedAttack', 'c'], ['bow1', 'rangedAttack', 'c'], ['bow2', 'rangedAttack', 'b'],
+    ]);
+});
+
+test('executor: no useful alternative retains the primary after melee focus', () => {
+    assert.equal(lastRanged(focusedVolley({ spare: false })), 'a');
+});
+
+function finishingVolley({ hits = 60, result = 0, priorResult = 0, otherHits, reverse = false } = {}) {
+    const s = setup(1, 30);
+    const fighter = unit('f', 2, 1, { attack: 1 }, s.calls);
+    fighter.returnCode = result;
+    const prior = unit('prior', 1, 0, { ranged_attack: 3 }, s.calls);
+    prior.returnCode = priorResult;
+    Object.assign(s.b, { y: 2, hits });
+    const friends = [fighter, prior, s.r], enemies = [s.a, s.b];
+    if (otherHits) {
+        friends.unshift(unit('g', 3, 4, { attack: 1 }, s.calls));
+        enemies.push(unit('c', 3, 3, {}, s.calls, { my: false, hits: otherHits }));
+    }
+    s.creeps = [...friends, ...(reverse ? enemies.reverse() : enemies)];
+    const state = observe(s);
+    executeTactics(state.myCreeps, state.enemies, [], null, state, false, false, false, null,
+        { participants: [fighter], target: s.b });
+    return s.calls;
+}
+
+test('executor: ranged-backed spillover also reserves the actual melee focus hit', () => {
+    // The accepted 30 on b leaves 30 for r. A whole shot on c still wins.
+    assert.deepEqual(finishingVolley(), [['f', 'attack', 'b'], ['prior', 'rangedAttack', 'a'], ['r', 'rangedAttack', 'b']]);
+    assert.equal(lastRanged(finishingVolley({ otherHits: 90 })), 'c');
+    assert.equal(lastRanged(finishingVolley({ hits: 30 })), 'a');
+});
+
+test('executor: a finisher maximizes remaining HP then uses the ordinary deterministic tie break', () => {
+    for (const reverse of [false, true]) {
+        assert.equal(lastRanged(finishingVolley({ otherHits: 89, reverse })), 'c');
+        assert.equal(lastRanged(finishingVolley({ otherHits: 60, reverse })), 'b');
+        assert.equal(lastRanged(finishingVolley({ otherHits: 59, reverse })), 'b');
+    }
+});
+
+test('executor: a partial finish requires accepted damage and independent primary coverage', () => {
+    assert.equal(lastRanged(finishingVolley({ hits: 31 })), 'b');
+    for (const code of [-9, null]) {
+        assert.equal(lastRanged(finishingVolley({ hits: 31, result: code })), 'a');
+        assert.equal(lastRanged(finishingVolley({ priorResult: code })), 'a');
+    }
+    assert.equal(lastRanged(finishingVolley({ result: -9, otherHits: 89 })), 'b');
+});
+
+test('executor: a later shooter gets the last nine HP after accepted melee, without an early partial redirect', () => {
+    assert.deepEqual(focusedVolley({ hits: 39, shooters: 2, spare: false }).slice(2), [
+        ['bow0', 'rangedAttack', 'a'], ['bow1', 'rangedAttack', 'b'],
+    ]);
+});
+
+test('executor: an early partial shot must not consume the only ranged-backed redirect before a whole shot', () => {
+    const s = setup(1, 30);
+    Object.assign(s.a, { y: 4 });
+    Object.assign(s.b, { y: 6, hits: 60 });
+    s.r.y = 4;
+    const fighter = unit('f', 2, 5, { attack: 1 }, s.calls);
+    const prior = unit('prior', 2, 4, { ranged_attack: 3 }, s.calls);
+    const later = unit('later', 2, 2, { ranged_attack: 6 }, s.calls);
+    const c = unit('c', 5, 1, {}, s.calls, { my: false, hits: 60 });
+    s.creeps = [fighter, prior, s.r, later, s.a, s.b, c];
+    const state = observe(s);
+    executeTactics(state.myCreeps, state.enemies, [], null, state, false, false, false, null,
+        { participants: [fighter], target: s.b });
+    assert.deepEqual(s.calls, [['f', 'attack', 'b'], ['prior', 'rangedAttack', 'a'],
+        ['r', 'rangedAttack', 'a'], ['later', 'rangedAttack', 'c']]);
+});
+
+test('real runTick: only an accepted last shot finishes a damaged alternative and rejection has no retry', t => {
+    for (const result of [0, -9]) {
+        const s = setup();
+        s.b.hits = 65;
+        const prior = unit('p', 4, 3, { attack: 1 }, s.calls);
+        s.creeps.splice(1, 0, prior);
+        s.r.returnCode = result;
+        const attempts = tick(t, s).filter(e => e.type === 'action-attempt' && e.channel === 'combat');
+        assert.deepEqual(attacks(s.calls), [['m', 'attack', 'a'], ['p', 'attack', 'b'], ['r', 'rangedAttack', 'b']]);
+        assert.deepEqual(attempts.map(e => e.returnCode), [0, 0, result]);
+        const remaining = { a: s.a.hits, b: s.b.hits };
+        for (const e of attempts) {
+            if (e.returnCode !== 0) continue;
+            const id = e.target.id;
+            remaining[id] = Math.max(0, remaining[id] - (e.actorId === 'p' ? 30 : 60));
+        }
+        assert.deepEqual(remaining, { a: 0, b: result === 0 ? 0 : 35 });
+    }
+});
+
+test('executor: a changed focus hit on the primary cannot complete ordinary coverage', () => {
+    const s = setup(1, 60);
+    const fighter = unit('f', 3, 1, { attack: 1 }, s.calls);
+    const ordinary = unit('0', 4, 1, {}, s.calls, { my: false });
+    s.creeps = [s.m, fighter, s.r, s.a, s.b, ordinary];
+    const state = observe(s);
+    assert.equal(selectCombatDecision(fighter, state.enemies, null).actions[0].target, ordinary);
+    executeTactics(state.myCreeps, state.enemies, [], null, state, false, false, false, null,
+        { participants: [fighter], target: s.a });
+    assert.deepEqual(s.calls, [['m', 'attack', 'a'], ['f', 'attack', 'a'], ['r', 'rangedAttack', 'a']]);
+});
+
 test('real runTick: multiple melee-backed redirects cannot overfill an exhausted alternative', t => {
     const s = setup();
     s.b.hits = 60;

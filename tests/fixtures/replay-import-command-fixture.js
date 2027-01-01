@@ -4,7 +4,13 @@ import fs from 'node:fs';import os from 'node:os';import path from 'node:path';
 import {createHash} from 'node:crypto';import {gzipSync,crc32} from 'node:zlib';
 import {createFixtureStore} from '../../tools/replay-store.js';
 export const replayId='b'.repeat(24),buildId='a'.repeat(64);
-export function cacheFrame(value,{collection='log',id=replayId,time=1,version=5,status=200}={}){
+// Generated log() objects use numeric console keys for their ticks. Keep raw
+// buffers and explicit endpoints untouched so malformed transport stays testable.
+function logEndpoint(value){
+    if(!value||typeof value!=='object'||Buffer.isBuffer(value)||Array.isArray(value))return 1;
+    return Object.keys(value).reduce((end,key)=>Number.isSafeInteger(Number(key))?Math.max(end,Number(key)):end,1);
+}
+export function cacheFrame(value,{collection='log',id=replayId,time=collection==='log'?logEndpoint(value):1,version=5,status=200}={}){
     const url=`https://arena.screeps.com/api/game/${id}`+(collection==='log'?`/log/${time}`:time===null?'':`/replay/${time}`),key=Buffer.from('1/0/'+url),header=Buffer.alloc(24);
     Buffer.from('305c72a71b6dfbfc','hex').copy(header);header.writeUInt32LE(version,8);header.writeUInt32LE(key.length,12);
     const body=Buffer.isBuffer(value)?value:Buffer.from(JSON.stringify(value)),compressed=gzipSync(body),meta=Buffer.from(`HTTP/1.1 ${status}\0content-length:${compressed.length}\0content-encoding:gzip\0`);

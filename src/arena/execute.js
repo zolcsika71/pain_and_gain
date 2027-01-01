@@ -1,7 +1,7 @@
 import { selectHealingDecision } from '../tactics/healing.js';
 import { createCoveredSelfHeal, createHealingCoordination, prepareOrdinaryHealingAllocation } from '../tactics/healing-coordination.js';
 import { createSpilloverContext, selectSpilloverDecision, planRangedFocus, applyRangedFocus, applyMeleeFocus } from '../tactics/combat.js';
-import { selectMovementPlan, localRetreatStep, mayNeedRetreatSupport, preserveRetreatHealing,
+import { selectMovementPlan, adaptRangedApproach, localRetreatStep, mayNeedRetreatSupport, preserveRetreatHealing,
     observeHealerRecovery, rememberHealerRecovery, observeFlagRecovery, rememberFlagRecovery,
     hasFlagRecovery, neutralFlagApproach, recoverNeutralFlagSteps } from '../tactics/movement.js';
 import { canPrepareCombatApproachSupport, gateCombatApproaches } from '../tactics/combat-approach-support.js';
@@ -104,6 +104,9 @@ export function moveCreeps(myCreeps, enemies, flag, engagements = new Map(), fal
     engagementMoves = null, openingCentreIds = null, concentrationHoldIds = null, combatApproachSupport = false, twoWingMoves = null,
     firstContactApproach = false, rallyHealerSupport = false, rangedScreen = false) {
     const spacing = spacingContext ? { ...spacingContext, reserved: new Set() } : null;
+    const adaptive = Number.isSafeInteger(spacing?.adaptiveTick) && spacing.adaptiveTick > 0 &&
+        !pairPlan && !objectiveMoves && !engagementMoves && !twoWingMoves;
+    let validRoster;
     const healerRecovery = spacing?.healerRecovery;
     if (healerRecovery) spacing.healerRecoveryMisses = observeHealerRecovery(myCreeps, healerRecovery);
     const flagStalls = healerRecovery?.flagHistory ? observeFlagRecovery(myCreeps, healerRecovery, spacing.flags) : null;
@@ -246,7 +249,12 @@ export function moveCreeps(myCreeps, enemies, flag, engagements = new Map(), fal
             }
             continue;
         }
-        const { plan, method, recoveryTarget, stalledFlag } = prepared?.get(creep.id) ?? selectPlan(creep, spacing);
+        const { plan: original, method, recoveryTarget, stalledFlag } = prepared?.get(creep.id) ?? selectPlan(creep, spacing);
+        const eligible = adaptive && creep.id !== escort?.allyId;
+        const escape = eligible && engagements.get(creep.id)?.escape;
+        const plan = escape && (validRoster ??= canPrepareCombatApproachSupport(myCreeps, enemies))
+            ? adaptRangedApproach(creep, original, escape, myCreeps, enemies, spacing)
+            : original;
         if (plan.engagement) engagements.set(creep.id, plan.engagement);
         else engagements.delete(creep.id);
         const action = plan.target
@@ -262,8 +270,13 @@ export function moveCreeps(myCreeps, enemies, flag, engagements = new Map(), fal
                 spacing.reserved.add(`${plan.target.x},${plan.target.y}`);
             const flagIntent = healerRecovery?.flagHistory
                 ? stalledFlag ?? neutralFlagApproach(creep, plan, method, spacing.flags) : null;
-            const origin = (healerRecovery && recoveryTarget) || flagIntent ? { x: creep.x, y: creep.y } : null;
+            const trackEscape = eligible && plan.reason === 'ranged-melee-retreat';
+            const origin = (healerRecovery && recoveryTarget) || flagIntent || trackEscape ? { x: creep.x, y: creep.y } : null;
             const returnCode = issueAction(creep, action, decision, 0, reporter);
+            // Acceptance only arms a check. The next observation must verify arrival.
+            if (trackEscape && returnCode === 0)
+                engagements.set(creep.id, { ...plan.engagement, escape: { tick: spacing.adaptiveTick,
+                    from: origin, to: { x: plan.target.x, y: plan.target.y } } });
             if (origin && recoveryTarget) rememberHealerRecovery(healerRecovery, creep.id, origin, action.target,
                 recoveryTarget, spacing.healerRecoveryMisses?.get(creep.id), returnCode === 0);
             if (flagIntent) rememberFlagRecovery(healerRecovery, creep.id, origin, flagIntent,

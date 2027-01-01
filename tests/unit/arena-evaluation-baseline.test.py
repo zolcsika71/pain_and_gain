@@ -1,5 +1,8 @@
 """Offline diagnostic policy and stream regressions. Run with Python 3 and Node."""
+from copy import deepcopy
+import hashlib
 import json
+import tempfile
 from pathlib import Path
 import runpy
 import subprocess
@@ -11,6 +14,8 @@ audit = runpy.run_path(str(ROOT / 'tools/arena-evaluation-audit.py'))
 features = audit['diagnostic_features']
 raid = audit['diagnostic_raid']
 build = audit['BASELINE_BUILD']
+current = '451ae1694e49a0344ac59ab0e1fdb616fe0e90cae9f1c5feba147dbff4722ffb'
+review = runpy.run_path(str(ROOT / 'tools/arena-evaluation-review.py'))
 
 
 class Activation(unittest.TestCase):
@@ -554,6 +559,277 @@ class BaselineStream(unittest.TestCase):
                      lambda z,d: d[-1]['counts'].update({'action-attempt':0}),
                      lambda z,d: d[1].update(sequence=0),
                      lambda z,d: d[-1].update(lastSequence=99)])
+
+
+class ProfileBindings(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name).resolve()
+        self.profile = self.root/'trial'
+        self.pins = {}
+        for src in (ROOT/'src').rglob('*'):
+            if src.suffix not in ('.js','.mjs') or 'typings' in src.parts:
+                continue
+            name = src.relative_to(ROOT).as_posix()
+            path = self.root/name
+            path.parent.mkdir(parents=True,exist_ok=True)
+            data = src.read_bytes()
+            path.write_bytes(data)
+            self.pins[name] = hashlib.sha256(data).hexdigest()
+        pair = ('src/config.js','src/debug/build-id.js')
+        for name in pair:
+            target = self.profile/name
+            target.parent.mkdir(parents=True,exist_ok=True)
+            target.write_bytes((self.root/name).read_bytes())
+        self.variant = dict(build=current,workspace=str(self.root),profiles=str(self.profile),
+                            pins=self.pins,inactivePins=self.pins.copy(),profilePins={k:self.pins[k] for k in pair})
+        self.manifest = dict(variants={'meleeTravel':{'build':current}},workspace=str(self.root),
+                             trialBindings=self.pins,runtimeBindings=self.variant['inactivePins'])
+
+    def check(self):
+        return audit['diagnostic_activation'](self.variant,self.manifest,current)
+
+    def test_exact_profiles_and_runtime(self):
+        self.assertEqual(len(self.pins),44)
+        self.assertEqual(self.check(),(False,False))
+        config = (self.root/'src/config.js').read_bytes()
+        for identity in (build,current):
+            self.assertEqual(features(config,identity),(False,False))
+            for change in (config+b' ',config.replace(b'Experiment = true',b'Experiment = false'),
+                           config.replace(b'adaptiveCombatPositioningExperiment = false',
+                                          b'adaptiveCombatPositioningExperiment = true')):
+                with self.assertRaises(ValueError):
+                    features(change,identity)
+        for unknown in (None,current[:12],current.upper(),'0'*64):
+            with self.assertRaises(ValueError):
+                features(config,unknown)
+
+    def test_changed_source_even_with_updated_pins(self):
+        name = 'src/loop.js'
+        path = self.root/name
+        path.write_bytes(path.read_bytes()+b' ')
+        with self.assertRaisesRegex(ValueError,'restoration'):
+            self.check()
+        self.pins[name] = self.variant['inactivePins'][name] = hashlib.sha256(path.read_bytes()).hexdigest()
+        with self.assertRaisesRegex(ValueError,'build mismatch'):
+            self.check()
+
+    def test_generated_module_must_match_even_when_repinned(self):
+        name = 'src/debug/build-id.js'
+        path = self.profile/name
+        path.write_text(path.read_text().replace(current,build))
+        self.pins[name] = self.variant['profilePins'][name] = hashlib.sha256(path.read_bytes()).hexdigest()
+        with self.assertRaisesRegex(ValueError,'build mismatch'):
+            self.check()
+
+    def test_no_missing_extra_or_linked_source(self):
+        p = self.root/'src/main.mjs'
+        data = p.read_bytes()
+        p.unlink()
+        with self.assertRaises(ValueError):
+            self.check()
+        p.symlink_to(ROOT/'src/main.mjs')
+        with self.assertRaises(ValueError):
+            self.check()
+        p.unlink()
+        p.write_bytes(data)
+        self.variant['inactivePins']['src/stale.js'] = '0'*64
+        with self.assertRaises(ValueError):
+            self.check()
+
+    def test_reservation_and_trial_must_agree(self):
+        self.manifest['variants']['meleeTravel']['build'] = build
+        with self.assertRaises(ValueError):
+            self.check()
+
+
+class CurrentStream(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        raw = subprocess.check_output(['node','tests/fixtures/ordinary-diagnostics.mjs'],
+                                      cwd=ROOT,input='{"count":5}',text=True)
+        cls.frames = {}
+        for d in map(json.loads,raw.splitlines()):
+            cls.frames.setdefault(d['tick'],[]).append(d)
+
+    def setUp(self):
+        self.frames = deepcopy(type(self).frames)
+        self.z = {n:next(d for d in ds if d['type']=='game-state') for n,ds in self.frames.items()}
+        self.birth = dict(owners={c['id']:c['my'] for c in self.z[1]['creeps']},
+                          roster={c['id']:c['activeBodyParts'] for c in self.z[1]['creeps']})
+        self.terrain = [[0]*100 for _ in range(100)]
+
+    def check(self,tick):
+        z = self.z[tick]
+        ds = [d for d in self.frames[tick] if 'sequence' in d]
+        self.assertEqual(audit['baseline_actions'](z,ds,current,self.terrain),1234567)
+        heals = {c['id']:None for c in z['creeps'] if c['my']}
+        if tick == 5:
+            heals['c9'] = ('rangedHeal','c0')
+        return audit['ordinary_combat'](z,ds,heals)
+
+    def window(self):
+        return [dict(tick=n,snapshots=[dict(raw=json.dumps(self.z[n]))],
+                     diagnostics=[dict(raw=json.dumps(d)) for d in self.frames[n]
+                                  if 'sequence' in d or d['type']=='healer-escort']) for n in self.frames]
+
+    def test_current_loop_spillover_and_escort_lifecycle(self):
+        self.assertEqual([self.check(n)['spilloverShots'] for n in self.frames],[0,1,1,1,1])
+        self.assertEqual([d['event'] for ds in self.frames.values() for d in ds if d['type']=='healer-escort'],
+                         ['assign','move-attempt','fatigue-pause','hold','release'])
+        audit['escort_history']([self.window()],self.birth)
+        actions = [d for d in self.frames[5] if d.get('channel')=='healing' and d.get('actions')]
+        self.assertEqual([(a['method'],a['target']['id']) for d in actions for a in d['actions']],[('rangedHeal','c0')])
+
+    def test_accepted_damage_required_for_redirect(self):
+        first = next(d for d in self.frames[2] if d['type']=='action-attempt' and d['channel']=='combat')
+        first['returnCode'] = -9
+        with self.assertRaisesRegex(ValueError,'combat choice'):
+            self.check(2)
+
+    def test_partial_finisher_requires_accepted_damage_and_no_pending_weapon(self):
+        z = self.z[2]
+        actors = z['creeps']
+        actors[0].update(x=19,y=20)
+        actors[4].update(x=20,y=23)
+        actors[15].update(x=20,y=22,hits=90,activeBodyParts={'move':1})
+        for actor in actors[6:9]:
+            actor.update(hits=100,activeBodyParts={'move':1})
+        def replay():
+            lines = subprocess.check_output(['node','tests/fixtures/ordinary-diagnostics.mjs'],
+                cwd=ROOT,input=json.dumps(dict(frames=[self.z[1],z])),text=True)
+            self.frames[2] = [d for d in map(json.loads,lines.splitlines()) if d['tick']==2]
+            self.z[2] = next(d for d in self.frames[2] if d['type']=='game-state')
+            return self.check(2)['spilloverShots']
+        self.assertEqual(replay(),1)
+        actors[6].update(hits=1200,activeBodyParts={'move':6,'ranged_attack':6})
+        self.assertEqual(replay(),0)
+        actors[6].update(hits=100,activeBodyParts={'move':1})
+        z['returns'] = {'c4':{'rangedAttack':-9}}
+        # A failed first shot leaves a whole shot available.
+        self.assertEqual(replay(),1)
+        actors[15]['hits'] = 50
+        self.assertEqual(replay(),0)
+
+    def test_healing_must_match_reconstructed_choice_and_attempt(self):
+        z = self.z[5]
+        records = [d for d in self.frames[5] if 'sequence' in d]
+        baseline = {c['id']:None for c in z['creeps'] if c['my']}
+        baseline['c9'] = ('rangedHeal','c0')
+        def verify():
+            return audit['ordinary_healing'](z,records,self.birth['roster'],baseline,{'c9','c10','c11'},
+                                             lambda i,a:24,1,str)
+        self.assertEqual(verify()[1],baseline)
+        d = next(d for d in records if d.get('channel')=='healing' and d.get('actions'))
+        attempt = records[records.index(d)+1]
+        attempt['target']['id'] = 'c1'
+        with self.assertRaisesRegex(ValueError,'attempt order'):
+            verify()
+        d['actions'][0]['target']['id'] = 'c1'
+        with self.assertRaisesRegex(ValueError,'healing choice'):
+            verify()
+
+    def test_contradictory_target_even_with_matching_attempt(self):
+        ds = self.frames[2]
+        d = next(d for d in ds if d.get('reason')=='ranged-spillover')
+        target = dict(id='c14',kind='creep',x=20,y=20)
+        d['actions'][0]['target'] = ds[ds.index(d)+1]['target'] = target
+        with self.assertRaisesRegex(ValueError,'combat target'):
+            self.check(2)
+
+    def test_invalid_cpu_closure_and_movement(self):
+        for kind,change in [('runtime-cpu',dict(elapsedNs=80000000)),('runtime-cpu',dict(limitNs=20000000)),
+                            ('evidence-coverage',dict(firstSequence=False)),('action-attempt',dict(returnCode=None)),
+                            ('action-decision',dict(reason='injured-ally-approach'))]:
+            self.setUp()
+            next(d for d in self.frames[2] if d['type']==kind).update(change)
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                self.check(2)
+        self.setUp()
+        next(d for d in self.frames[1] if d['type']=='runtime-cpu')['limitNs']=100000000
+        with self.assertRaises(ValueError):
+            self.check(1)
+
+    def test_unordered_duplicate_or_contradictory_escort(self):
+        rows = self.window()
+        for invalid in [rows[::-1],rows+[rows[-1]]]:
+            with self.assertRaises(ValueError):
+                audit['escort_history']([invalid],self.birth)
+        next(d for d in self.frames[5] if d['type']=='healer-escort')['reason']='timeout'
+        with self.assertRaises(ValueError):
+            audit['escort_history']([self.window()],self.birth)
+
+
+class EvidenceBinding(unittest.TestCase):
+    def setUp(self):
+        self.match = 'a'*24
+        self.key = '1/0/https://arena.screeps.com/api/game/'+self.match+'/log/2'
+        checksum = hashlib.sha256(b'{}\n').hexdigest()
+        self.logs = {self.key:dict(end=2,file='log',sha256='b'*64,validation=dict(mapChecksums=[checksum]))}
+        self.map = json.dumps(dict(type='map-state',formatVersion=1,tick=1,buildId=current,
+                                   phase='before-actions',map={}))
+        self.raw = json.dumps(dict(type='game-state',tick=1,buildId=current))
+        self.line = json.dumps(dict(type='runtime-cpu',tick=1,buildId=current))
+        self.data = json.dumps({'1':'\n'.join([self.map,self.raw,self.line])})
+        row = dict(tick=1,snapshots=[dict(source=self.key,raw=self.raw)],
+                   diagnostics=[dict(source=self.key,type='runtime-cpu',raw=self.line)])
+        coverage = dict(completeTicks=[1],firstTick=1,lastTick=1,missingClosures=[],gaps=[],
+                        duplicateRecordIds=[],conflicts=[],correlationIssues=[])
+        provenance = dict(inputSha256='b'*64,decodedInputSha256='b'*64,
+                          representation='decoded-console-json',presentIntegrity='input-byte-pin-matched')
+        self.obs = dict(sources=[dict(key=self.key,**provenance)],ticks=[row],
+                        gaps=[],conflicts=[],diagnosticCoverage=coverage)
+        self.report = dict(status='extracted',identification=dict(replayId=self.match),
+                           buildVerification=dict(status='matching',observed=[dict(key=self.key,buildId=current)]),
+                           extraction=dict(status='complete',artifact='observations.json',sha256='c'*64,
+                                           firstTick=1,lastTick=1,gaps=[],conflicts=[],coverage=coverage),
+                           responses=[dict(key=self.key,sha256='b'*64,inputProvenance=provenance)])
+
+    def verify(self):
+        # This isolates extraction provenance. Full channel checks run on CurrentStream.
+        return review['ordinary_window'](self.obs,self.report,'c'*64,[1,1],self.logs,
+                                        Path('.'),lambda path,pin:self.data,self.match,current)
+
+    def test_exact_rows_and_repeated_wire_record(self):
+        self.assertEqual(self.verify(),self.obs['ticks'])
+        for duplicate in (self.line,self.raw,self.map):
+            self.data=json.dumps({'1':'\n'.join([self.map,self.raw,self.line,duplicate])})
+            with self.assertRaises(ValueError):
+                self.verify()
+
+    def test_map_binding_and_snapshot_order(self):
+        for lines in ([self.raw,self.line],[self.map,self.line,self.raw],
+                      [self.map.replace('{}','{"other":1}'),self.raw,self.line]):
+            self.data=json.dumps({'1':'\n'.join(lines)})
+            with self.assertRaises(ValueError):
+                self.verify()
+
+    def test_incomplete_duplicated_or_substituted_observation(self):
+        for change in (lambda o:o['ticks'].clear(),lambda o:o['ticks'].extend(o['ticks']),
+                       lambda o:o['ticks'][0]['diagnostics'].clear(),
+                       lambda o:o['ticks'][0]['snapshots'][0].update(source='other'),
+                       lambda o:o['sources'][0].update(inputSha256='e'*64),
+                       lambda o:o['sources'][0].update(decodedInputSha256='d'*64),
+                       lambda o:o['sources'][0].update(presentIntegrity='unknown'),
+                       lambda o:o['diagnosticCoverage'].update(completeTicks=[])):
+            self.setUp()
+            change(self.obs)
+            with self.assertRaises(ValueError):
+                self.verify()
+
+    def test_wrong_report_match_build_or_extraction(self):
+        for key,change in [('identification',dict(replayId='b'*24)),('extraction',dict(sha256='a'*64)),
+                           ('buildVerification',dict(observed=[dict(key=self.key,buildId=build)]))]:
+            self.setUp()
+            self.report[key].update(change)
+            with self.assertRaises(ValueError):
+                self.verify()
+
+    def test_duplicate_keys_and_invalid_numbers(self):
+        for wire in ('{"tick":1,"tick":1}','{"v":NaN}','{"v":Infinity}'):
+            with self.assertRaises(ValueError):
+                review['strict_json'](wire)
 
 
 if __name__ == '__main__':

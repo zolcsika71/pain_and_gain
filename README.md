@@ -1,23 +1,20 @@
 # Pain and Gain
 
-Current status and next gameplay task: [project status](docs/project-status.md).
+The [permanent development baseline](docs/project-status.md) is qualified
+for local work. Only one-healer escort is enabled among the 33 experiment
+switches. See the [competitive roadmap](docs/competitive-milestones.md)
+for the offline diagnostic qualification and remaining limits.
 
-Foreground Codex development and real Test evaluation use the
-[autonomous evaluation workflow](docs/architecture/arena-evaluation-workflow.md).
-Create a canonical session directory, then run
-`npm run arena:evaluate -- init /absolute/session /absolute/plan.json`;
-resume with `npm run arena:evaluate -- status /absolute/session` and reconcile
-the recorded operation before any client action. The finite controller retains
-budgets, build/evidence bindings, client ownership and restoration; the active
-Codex session supplies supported UI operation and engineering decisions.
+**Synchronization, publication and native calibration are on HOLD.**
+The [evaluation workflow](docs/architecture/arena-evaluation-workflow.md)
+documents separately authorized sessions. Its ordinary diagnostic auditor
+supports the current and historical builds offline. Local checks need no
+session or client action.
 
-Latest [inactive staged integration and rated review](docs/architecture/flag-raid-2026-10-28.md#safe-staged-approach--inactive-integration-and-rated-review-2026-10-30):
-942 generated checks passed; one rated victory against Geodafence v5 at1624.
-Live acceptance failed on eight ordinary-detour travel-buffer violations; staging
-was unexercised in selected windows. Source restored, experiments remain off.
-The subsequent [inactive threat-coordinate fix](docs/architecture/flag-raid-2026-10-28.md#enemy-threat-coordinates--inactive-correction-2026-10-30)
-reads prototype-backed enemy positions explicitly:19 regressions fail before/pass
-after and961 generated checks pass. Fresh live qualification remains outstanding.
+The [historical raid trial](docs/architecture/flag-raid-2026-10-28.md#safe-staged-approach--inactive-integration-and-rated-review-2026-10-30)
+failed live acceptance despite a rated victory. The
+[threat-coordinate fix](docs/architecture/flag-raid-2026-10-28.md#enemy-threat-coordinates--inactive-correction-2026-10-30)
+passed generated checks. Raid features remain disabled.
 Local reference material under `docs/examples/` is excluded from Git.
 
 Synthetic storage-authority selection and bounded post-write v2 rollback are
@@ -57,27 +54,18 @@ Additional strategy, squad, state, and config modules can be added when they hav
 
 ## Development
 
-The [local consolidation record](docs/architecture/worktree-consolidation-2026-12-19.md)
-describes the integrated qualified runtime, excluded private artifacts and the
-pending migration to this directory. No publication or retirement is implied.
+Use Node 24.22.1 and npm 11.19.1 for the qualified environment. Run
+`npm run check` to verify the generated build ID and parse the configured
+modules. For the separate diagnostic policy checks, keep that Node on PATH
+and run `python3.12 -B tests/unit/arena-evaluation-baseline.test.py`.
+The full `npm test` suite also needs the retained historical inputs and
+release described in the [qualification notes](docs/project-status.md#qualification-and-limits).
+A fresh checkout alone does not provide those private dependencies.
 
-The matched generated pair first observed ownership of flag `n` at tick 15
-with the feature enabled and tick 55 with it disabled. Birth and observations matched
-through tick 11. Both owned all seven flags at tick 200. Each adapter completed
-nine stages and resumed with zero stage dispatches.
-
-Retain the private quiet-fixture result. The next local task is a matched
-post-capture contact case for the attack-reduction tradeoff. Arena CPU and
-competitive win rate remain unmeasured.
-Results (local record) · Independent review (local record) · Checkpoint (local record).
-Enabled adapter qualification (local record).
-Retained window audits (local record).
-Opening audit (local record).
-Original audit refusal (local record).
-Previous ordered qualification (local record).
-
-Use one [local qualification batch](docs/architecture/arena-evaluation-workflow.md#local-development-cadence)
-for the current candidate:
+The [December migration record](docs/architecture/worktree-consolidation-2026-12-19.md)
+describes the earlier integration. Use the current source and build ID for local checks.
+The following [local qualification batch](docs/architecture/arena-evaluation-workflow.md#local-development-cadence)
+applies only to separately selected cohort work.
 
 ```sh
 npm run qualify:cohort -- /absolute/new-output-directory
@@ -1336,8 +1324,8 @@ the retrieval worker, watch for matches, operate playback, or start matches.
 ```sh
 node tools/discover-matches.js /absolute/resident/discovery-spool \
   --account "$ARENA_ACCOUNT" \
-  --account-id f0000000000000000000000b \
-  --arena-id f0000000000000000000000c
+  --account-id "$ARENA_ACCOUNT_ID" \
+  --arena-id "$ARENA_ID"
 ```
 
 Reuse the same dedicated spool outside the repository/cache. Each invocation starts
@@ -1362,7 +1350,7 @@ The build ID is lowercase SHA-256 over all regular `.js` and `.mjs` files recurs
 
 The importer preserves each original tagged game-state JSONL line, stores its verified `buildId` on the response record, and associates it with the replay in `manifest.json`. Later tagged responses must agree; conflicting or internally mixed IDs are rejected and reported. Untagged legacy records remain usable with unknown provenance (`buildId` absent or null), even if a later tagged chunk identifies the replay. Never assign the current local ID to an older log. The manifest ID identifies only the tagged responses, not untagged historical chunks.
 
-Run `node tools/replay-logs.js watch` from the project root, then manually open or start a replay in Arena. The standalone Node.js process scans the existing Arena cache at startup and polls it every two seconds for new or rewritten entries; stop it with Ctrl-C. `node tools/replay-logs.js scan` makes one pass. Both commands accept an optional cache-directory argument; the default is `~/Library/Application Support/screeps_arena/Cache/Cache_Data`. The tool does not control replay playback, run in Arena, or modify the cache.
+Run `node tools/replay-logs.js watch` from the project root, then manually open or start a replay in Arena. The standalone Node.js process scans the existing Arena cache at startup and polls it every two seconds for new or rewritten entries; stop it with Ctrl-C. `node tools/replay-logs.js scan` makes one pass. Both commands accept an optional cache-directory argument; the default is the Arena cache under the current macOS account. The tool does not control replay playback, run in Arena, or modify the cache.
 
 `watch` first prints `Starting replay-log watch: <cache-dir>` before its initial
 reconciliation and scan complete. It reports imports and actionable errors as

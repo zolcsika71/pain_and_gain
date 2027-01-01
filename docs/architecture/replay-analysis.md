@@ -64,13 +64,11 @@ ordinary review lifecycle. This report grants no access to them.
 
 For an existing retained cache-review projection, supply the absolute path,
 SHA-256 from its independent receipt, replay ID and inclusive command window.
-The following reference uses the original retained projection without copying it.
+Set these variables from the authorized projection and its separate receipt.
 
 ```sh
 node tools/replay-combat.js \
-  "$HOME/.local/share/pain-and-gain-evidence/contact-wait-live-review-20261016-SwoCqP/cache-review.json" \
-  d23b787672a187449a519900e2bfcd429b25bb898d98d29551c9ba2d8b8bee26 \
-  6ad152e374ae4378a665afb2 34 47
+  "$CACHE_REVIEW_FILE" "$CACHE_REVIEW_SHA256" "$REPLAY_ID" 34 47
 ```
 
 The CLI emits one JSON value. Exit 0 means the requested marker joins
@@ -184,8 +182,7 @@ both assignments agree.
   action, path steps or reasons for nonmovement. It performs no combat model.
   Summary counters exclude unresolved ticks. Inspect their issues separately.
 
-The reference projection's historical build is
-`4896ef3596bcca45755413fa8d090a7518bb1ece2ed8d416ea17461109e89215`.
+The following observations describe one historical projection only.
 Frames 1–86 establish offset +1 independently of isolated frame 0.
 Commands 34–47 yield 81 matched friendly combat/healing attempts, 183
 unique single-target joins, 72 changed target cells and three disappearances.
@@ -274,10 +271,10 @@ managed import. Use a protected local destination for redirected output.
   above still apply. The adapter rejects duplicate selected snapshot ticks.
 
 Run `node --test --test-concurrency=1 tests/unit/replay-combat-retrieval.test.js`
-for generated checks. The retained positive control `6acaaa5e81bdde8aef6861ff`
+for generated checks. The retained positive control
 at 34–47 has 77 matched friendly tactical calls, 133 single-target markers,
-81 recipient markers and one enemy mass marker. The two retained jobs for
-`6aca5a1a81bdde3573685fae` describe one movement-only control in that window.
+81 recipient markers and one enemy mass marker. Two other retained jobs
+describe the same movement-only control in that window.
 Log-only historical matches still lack the frames needed to verify execution.
 
 #### Versionless friendly Test builds

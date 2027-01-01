@@ -1,6 +1,9 @@
 # Local worktree consolidation — 2026-12-19
 
-The original `pain_and_gain` directory is the intended permanent project.
+**Historical record.** The original `pain_and_gain` directory now hosts the
+[permanent development baseline](../project-status.md). The refs, paths,
+validation results and migration steps below apply to 19 December only.
+Do not repeat the migration or use its rollback steps for the current tree.
 The integration was prepared and qualified in an isolated worktree.
 Neither original checkout is switched, reset, retired or cleaned by this work.
 No push, main merge, native match, deployment or external automation edit occurs.

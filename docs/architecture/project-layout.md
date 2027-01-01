@@ -1,25 +1,14 @@
 # Project layout
 
-The matched generated pair first observed ownership of flag `n` at tick 15
-with the feature enabled and tick 55 with it disabled. Birth and observations matched
-through tick 11. Both owned all seven flags at tick 200. Each adapter completed
-nine stages and resumed with zero stage dispatches.
-
-Retain the private quiet-fixture result. The next local task is a matched
-post-capture contact case for the attack-reduction tradeoff. Arena CPU and
-competitive win rate remain unmeasured.
-Results (local record) · Independent review (local record) · Checkpoint (local record).
-Enabled adapter qualification (local record).
-Retained window audits (local record).
-Opening audit (local record).
-Original audit refusal (local record).
-Previous ordered qualification (local record).
+The [permanent baseline](../project-status.md) enables one-healer escort.
+All other experimental switches are false. Dated integration notes below
+describe the feature contracts at the time of each trial.
 
 Previous checkpoint (2026-11-16): [private ranged-guidance primary](flag-raid-2026-10-28.md#supported-ranged-guidance--private-local-pass-2026-11-16)
 passes fixed bow1 progress with zero support failures. The one-expression change
 and build identity remain external; root layout/config/commands are unchanged.
 Ownership proxies tied and later cycling persisted. At that checkpoint, next was
-focused regression and the normal/health125 comparison now completed above.
+focused regression and the normal/health125 comparison.
 Earlier portable failures below retain their original decisions and boundaries.
 
 The [eligible-first refusal fallback](flag-raid-2026-10-28.md#eligible-first-support-proofs--inactive-integration-2026-11-15)
@@ -407,6 +396,12 @@ only when the prepared healer outcomes certify that hold. It reuses the existing
 two-pause engagement budget and exact healer commands. No searches, ownership,
 tactical changes or second movement pass are added. Opaque first steps use a
 conservative adjacent-cell envelope; generated progress is not a live benefit.
+
+The disabled [adaptive ranged positioning experiment](adaptive-combat-positioning.md)
+can defer one ordinary approach after a verified escape. The executor retains
+the requested and observed cells in the existing engagement lifecycle.
+The movement planner checks closing melee, overlapping fire and healer access
+before choosing a hold. Emergency retreat and tactical calls retain priority.
 
 `src/tactics/body.js` checks for functioning body parts (`hits > 0`). `src/tactics/targets.js` chooses the nearest eligible target, breaking equal-range ties by ID and then observation order. Movement considers enemies within five tiles; this keeps combat positioning local while preserving the flag objective when enemies are farther away. The local healing candidate counts functioning HEAL parts and ranks living injured owned targets (including self once) within range 3 by `min(HP deficit, nominal capacity)`, then shortest range and lexicographic ID. Capacity is 12 per functioning HEAL at range 0–1 (`heal`) or 4 at range 2–3 (`rangedHeal`); self has no unconditional priority. This stateless selector does not reserve healing or predict engine effects. See the [policy and offline evidence](healing-capacity-selection-2026-10-10.md); the historical baseline instead used self-first/nearest-ally selection. Available healing takes priority over conflicting attacks: `heal` can accompany `rangedAttack`, but not `attack`; `rangedHeal` excludes both attacks. Without healing, adjacent creeps with both attack parts can use both attacks. Tactical actions are chosen after movement commands, using current observed positions rather than predicted positions.
 

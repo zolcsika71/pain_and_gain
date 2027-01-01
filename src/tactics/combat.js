@@ -126,11 +126,11 @@ export function selectSpilloverDecision(creep, enemies, healing, context) {
         ![...friends, ...enemies].every(knownUnit) || !friends.includes(creep) || !creep.my || creep.hits <= 0) return fallback;
     const byId = new Map([...friends, ...enemies].map(c => [c.id, c]));
     if (byId.size !== friends.length + enemies.length) return fallback;
-    const accepted = acceptedAttacks(earlierIntents, byId, friends, enemies, creep, tick, sequence);
+    const primary = ranged.target;
+    const accepted = acceptedAttacks(earlierIntents, byId, friends, enemies, creep, tick, sequence, primary);
     if (!accepted) return fallback;
 
-    const primary = ranged.target;
-    const earlier = accepted.byTarget.get(primary) ?? [];
+    const earlier = accepted.primaryHits;
     const covered = earlier.reduce((n, hit) => n + hit.damage, 0);
     if (covered < primary.hits) return fallback;
     const meleeCovered = earlier.reduce((n, hit) => n + (hit.reach === 1 ? hit.damage : 0), 0);
@@ -156,27 +156,40 @@ export function selectSpilloverDecision(creep, enemies, healing, context) {
     const weapons = pending.filter(c => c.hits > 0).map(c => ({
         actor: c, melee: count(c, 'attack') * 30, ranged: count(c, 'ranged_attack') * 10,
     }));
-    const useful = target => {
-        let reserved = (accepted.byTarget.get(target) ?? []).reduce((n, hit) => n + hit.damage, 0);
+    // A finisher must not spend the ranged slot or change reservations
+    // ahead of a later weapon. Only finish damage already accepted this tick.
+    const canFinish = !rangedFocus && !healing && !hasFunctioningPart(creep, 'attack') &&
+        !weapons.some(w => w.melee || w.ranged);
+    const distance = range(creep, primary);
+    const whole = [], partial = [];
+    let bestRemaining = 0;
+    for (const target of enemies) {
+        if (target.my || target.hits <= 0 || target === primary || range(creep, target) > 3 ||
+            (!rangedBacked && range(creep, target) !== distance) ||
+            accepted.uncertainTargets.has(target.id) || canHeal(target)) continue;
+        let reserved = accepted.alternativeDamage.get(target) ?? 0;
         if (baseline.actions.some(a => a.method === 'attack' && a.target === target)) reserved += count(creep, 'attack') * 30;
         for (const w of weapons) {
             const distance = range(w.actor, target);
             if (distance <= 3) reserved += w.ranged;
             if (distance <= 1) reserved += w.melee;
         }
-        return target.hits - reserved >= damage;
-    };
-    const distance = range(creep, primary);
-    const alternative = nearestTarget(creep, enemies.filter(e => !e.my && e.hits > 0 && e !== primary &&
-        range(creep, e) <= 3 && (rangedBacked || range(creep, e) === distance) &&
-        !accepted.uncertainTargets.has(e.id) && !canHeal(e) && useful(e)), 3);
+        const remaining = target.hits - reserved;
+        if (remaining >= damage) whole.push(target);
+        else if (canFinish && reserved > 0 && remaining > 0 && remaining >= bestRemaining) {
+            if (remaining > bestRemaining) partial.length = 0;
+            bestRemaining = remaining;
+            partial.push(target);
+        }
+    }
+    const alternative = nearestTarget(creep, whole.length ? whole : partial, 3);
     if (!alternative) return fallback;
     return { ...baseline, reason: 'ranged-spillover', spillover: rangedBacked ? 'ranged' : 'melee',
         actions: baseline.actions.map(a => a === ranged ? { ...a, target: alternative } : a) };
 }
 
-function acceptedAttacks(intents, byId, friends, enemies, creep, tick, sequence) {
-    const byTarget = new Map(), actors = new Set(), seen = new Map();
+function acceptedAttacks(intents, byId, friends, enemies, creep, tick, sequence, primary) {
+    const primaryHits = [], alternativeDamage = new Map(), actors = new Set(), seen = new Map();
     const melee = new Set(), shots = new Set(), uncertainTargets = new Set();
     let lastSequence = -1;
     let injured;
@@ -215,16 +228,21 @@ function acceptedAttacks(intents, byId, friends, enemies, creep, tick, sequence)
         const reach = isMelee ? 1 : 3;
         const parts = count(actor, isMelee ? 'attack' : 'ranged_attack');
         if (!parts || range(actor, target) > reach) return null;
+        const damage = parts * (isMelee ? 30 : 10);
+        // Reserve the actual accepted target, even when focus changed it.
+        // Only proof for this shooter's primary requires ordinary melee selection.
+        if (target !== primary) {
+            alternativeDamage.set(target, (alternativeDamage.get(target) ?? 0) + damage);
+            continue;
+        }
         if (isMelee) {
             injured ??= friends.filter(c => c.hits > 0 && c.hits < c.hitsMax);
             if (selectHealingDecision(actor, injured).action ||
                 selectCombatDecision(actor, enemies, null).actions.find(a => a.method === 'attack')?.target !== target) continue;
         }
-        const hits = byTarget.get(target) ?? [];
-        hits.push({ actor, reach, damage: parts * (isMelee ? 30 : 10) });
-        byTarget.set(target, hits);
+        primaryHits.push({ actor, reach, damage });
     }
-    return { byTarget, actors, uncertainTargets };
+    return { primaryHits, alternativeDamage, actors, uncertainTargets };
 }
 
 function retainsCoverageAfterStep(target, earlier, shooter) {

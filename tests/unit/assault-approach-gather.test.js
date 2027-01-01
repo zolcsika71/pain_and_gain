@@ -24,7 +24,8 @@ function scene(symmetry=0){
 // here. The first observed all-hold still triggers gathering on the next frame.
 function admitted(w){
     return {phase:'active',started:1,lastTick:1,ids:w.group.map(c=>c.id),flagId:w.goal.id,
-        binding:JSON.stringify(w.o.flags.map(f=>[f.id,f.x,f.y,f.effectType,f.scorePerTick])),
+        binding:JSON.stringify(w.o.flags.slice().sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0)
+            .map(f=>[f.id,f.x,f.y,f.effectType,f.scorePerTick])),
         healParts:w.group[0].body.filter(p=>p.type==='heal'&&p.hits>0).length,
         frame:w.group.map((c,i)=>({id:c.id,...(i===4?w.project({x:52,y:20}):{x:c.x,y:c.y}),
             next:i===4?{x:c.x,y:c.y}:null}))};
