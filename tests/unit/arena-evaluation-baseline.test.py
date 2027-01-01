@@ -14,7 +14,8 @@ audit = runpy.run_path(str(ROOT / 'tools/arena-evaluation-audit.py'))
 features = audit['diagnostic_features']
 raid = audit['diagnostic_raid']
 build = audit['BASELINE_BUILD']
-current = '451ae1694e49a0344ac59ab0e1fdb616fe0e90cae9f1c5feba147dbff4722ffb'
+published = '451ae1694e49a0344ac59ab0e1fdb616fe0e90cae9f1c5feba147dbff4722ffb'
+current = '5e806d0945af2310d19007f33b35bf36008a19ec5edf1f43a8adcbde395c2e8e'
 review = runpy.run_path(str(ROOT / 'tools/arena-evaluation-review.py'))
 
 
@@ -594,7 +595,7 @@ class ProfileBindings(unittest.TestCase):
         self.assertEqual(len(self.pins),44)
         self.assertEqual(self.check(),(False,False))
         config = (self.root/'src/config.js').read_bytes()
-        for identity in (build,current):
+        for identity in (build,published,current):
             self.assertEqual(features(config,identity),(False,False))
             for change in (config+b' ',config.replace(b'Experiment = true',b'Experiment = false'),
                            config.replace(b'adaptiveCombatPositioningExperiment = false',
@@ -830,6 +831,170 @@ class EvidenceBinding(unittest.TestCase):
         for wire in ('{"tick":1,"tick":1}','{"v":NaN}','{"v":Infinity}'):
             with self.assertRaises(ValueError):
                 review['strict_json'](wire)
+
+
+class OrdinaryMetadata(unittest.TestCase):
+    def setUp(self):
+        own = dict(userId='a',username='own',codeId='first',version=0)
+        other = dict(userId='b',username='other',codeId='second',version=2)
+        self.plan = dict(account=dict(id='a',username='own',codeId='first',codeVersion=0),arenaId='arena')
+        self.slot = dict(replayId='game',terminalUI=dict(ticks=12,result='Victory'),
+                         opponentVerified=dict(username='other',version=2))
+        self.game = dict(_id='game',status='finished',meta=dict(ticks=12),usersCode=['first','second'],
+                         firstPlayerIndex=0,hasReplay=True,result=dict(winner=1))
+        self.envelope = dict(_id='game',arena='arena',user='a',game=self.game,
+                             users=[dict(_id='b',username='other'),dict(_id='a',username='own')],
+                             codes=[dict(_id='second',user='b',version=2),dict(_id='first',user='a',version=0)])
+        self.identity = dict(matchId='game',status='finished',duration=12,hasReplay=True,
+                             players=[own,other],ownSlot='player1')
+        self.transport = dict(terminalMetadata=dict(identity=self.identity,meta=dict(ticks=12),
+                              result=self.game['result'],endedAt=None),opponentBinding=deepcopy(other))
+
+    def check(self, validation=None):
+        review['ordinary_metadata'](dict(ok=1,game=self.envelope),dict(identity=validation or self.identity),
+                                    self.transport,self.slot,self.plan)
+
+    def test_winner_uses_code_order_for_both_physical_slots(self):
+        for first in (0,1):
+            if first:
+                self.identity['players'].reverse()
+                self.identity['ownSlot'] = 'player2'
+            self.game['firstPlayerIndex'] = first
+            for winner,result in [(1,'Victory'),(0,'Defeat'),(0.5,'Draw')]:
+                self.game['result']['winner'] = winner
+                self.slot['terminalUI']['result'] = result
+                self.check()
+                self.slot['terminalUI']['result'] = 'Defeat' if result == 'Victory' else 'Victory'
+                with self.assertRaisesRegex(ValueError,'outcome'):
+                    self.check()
+
+    def test_raw_player_and_code_conflicts(self):
+        for target,change in [
+                (self.envelope['users'][0],dict(_id='a')), (self.envelope['users'][1],dict(username='wrong')),
+                (self.envelope['codes'][0],dict(_id='first')), (self.envelope['codes'][0],dict(user='a')),
+                (self.envelope['codes'][0],dict(version=3)), (self.envelope['codes'][1],dict(version=False)),
+                (self.envelope,dict(user='b')), (self.envelope,dict(meta=dict(ticks=13))),
+                (self.game,dict(usersCode=['first','first'])), (self.game,dict(firstPlayerIndex=True)),
+                (self.game,dict(firstPlayerIndex=1)), (self.game['result'],dict(winner=True)),
+                (self.plan['account'],dict(username='other')), (self.plan['account'],dict(codeVersion=2)),
+                (self.identity,dict(ownSlot='player2')), (self.identity['players'][0],dict(version=False)),
+                (self.transport['opponentBinding'],dict(codeId='first')),
+                (self.slot['opponentVerified'],dict(version=1))]:
+            with self.subTest(change=change), patch.dict(target,change), self.assertRaises(ValueError):
+                self.check()
+        with self.assertRaises(ValueError):
+            self.check(dict(self.identity,ownSlot='player2'))
+
+    def test_planned_boolean_version_cannot_match_numeric_reservation(self):
+        opponent = dict(username='other',version=1)
+        with tempfile.TemporaryDirectory() as tmp, patch('sys.argv',['review-slot.py','1','opening']):
+            root = Path(tmp).resolve()
+            job = root/'jobs/game01'
+            job.mkdir(parents=True)
+            def put(path, data):
+                raw = json.dumps(data).encode()
+                path.write_bytes(raw)
+                return hashlib.sha256(raw).hexdigest()
+            manifest = dict(workspace=str(root),diagnosticMiddle=True,opponent=opponent)
+            slot = dict(self.slot,slot=1,phase='inactive-awaiting-independent-review',
+                        opponentVerified=opponent,sourceRestored='original')
+            put(job/'execution-record.json',dict(starts=1,sourceChanged=False,slots=[slot],
+                manifestSha256=put(job/'manifest.json',manifest)))
+            current_job = dict(id=job.name,variant='baseline',opponent=opponent,phase='collecting',
+                               source=str(root/'src'),terminalUI=slot['terminalUI'],matchId=slot['replayId'])
+            plan = dict(mode='diagnostic',originalSource='original',adapter=dict(diagnosticMiddle=True),
+                        jobs=[dict(current_job,opponent=dict(opponent,version=True))])
+            put(root/'state.json',dict(jobs=[current_job],current=job.name,sourceRestored=True,
+                                        planHash=put(root/'plan.json',plan)))
+            with self.assertRaisesRegex(ValueError,'diagnostic reservation'):
+                review['diagnostic_review'](job/'execution',manifest,'opening')
+
+    def test_invalid_version_even_if_all_copies_agree(self):
+        for version in (None,False,0,-1,'2',2**53):
+            self.envelope['codes'][0]['version'] = version
+            self.identity['players'][1]['version'] = version
+            self.transport['opponentBinding']['version'] = version
+            self.slot['opponentVerified']['version'] = version
+            with self.assertRaises(ValueError):
+                self.check()
+
+    def test_system_opponent_without_version(self):
+        self.envelope['users'][0]['username'] = 'System'
+        self.envelope['codes'][0]['version'] = None
+        for binding in (self.identity['players'][1],self.transport['opponentBinding'],self.slot['opponentVerified']):
+            binding.update(username='System',version=None)
+        self.check()
+        for binding in (self.envelope['codes'][0],self.identity['players'][1],self.transport['opponentBinding']):
+            del binding['version']
+        self.check()
+
+
+class OrdinaryCheckpoint(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.path = Path(tmp.name).resolve()/'checkpoint.json'
+        self.expected = dict(enabledBuild=current,manifest='manifest.json',manifestSha256='a'*64,
+                             replayId='game',completedAt='2026-01-01T00:01:00.000Z')
+        self.raw = (json.dumps(self.expected,indent=2)+'\n').encode()
+        self.path.write_bytes(self.raw)
+        self.request = dict(checkpoint=str(self.path),completionRecordedAt=self.expected['completedAt'])
+        self.bound = dict(self.request,checkpointSource=str(self.path),checkpoint=deepcopy(self.expected),
+                          checkpointSha256=hashlib.sha256(self.raw).hexdigest())
+
+    def check(self):
+        def pin(path,digest):
+            data = path.read_bytes()
+            if path.resolve() != path or hashlib.sha256(data).hexdigest() != digest:
+                raise ValueError('pin')
+            return data
+        review['ordinary_checkpoint'](self.request,self.bound,self.path,self.expected,pin)
+
+    def test_file_binds_exact_bytes_source_and_contents(self):
+        self.check()
+        for change in (dict(checkpointSha256='0'*64),dict(checkpointSource='elsewhere'),
+                       dict(checkpoint=dict(self.expected,manifestSha256='b'*64))):
+            with patch.dict(self.bound,change), self.assertRaises(ValueError):
+                self.check()
+        self.path.write_bytes(self.raw+b' ')
+        with self.assertRaises(ValueError):
+            self.check()
+        self.path.unlink()
+        with self.assertRaises(ValueError):
+            self.check()
+
+    def test_rebound_file_must_match_reservation(self):
+        for field in self.expected:
+            checkpoint = dict(self.expected,**{field:'wrong'})
+            data = json.dumps(checkpoint).encode()
+            self.path.write_bytes(data)
+            self.bound.update(checkpoint=checkpoint,checkpointSha256=hashlib.sha256(data).hexdigest())
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                self.check()
+
+    def test_another_file_cannot_replace_the_slot_checkpoint(self):
+        other = self.path.with_name('other.json')
+        other.write_bytes(self.raw)
+        self.request.update(checkpoint=str(other))
+        self.bound.update(checkpointSource=str(other))
+        with self.assertRaises(ValueError):
+            self.check()
+
+    def test_inline_uses_pinned_request_and_transport_time(self):
+        self.path.unlink()
+        self.request['checkpoint'] = deepcopy(self.expected)
+        self.bound = deepcopy(self.request)
+        self.check()
+        self.bound['checkpoint']['completedAt'] = 'later'
+        with self.assertRaises(ValueError):
+            self.check()
+        self.request['checkpoint']['completedAt'] = 'later'
+        with self.assertRaises(ValueError):
+            self.check()
+        self.request.update(checkpoint=self.expected,completionRecordedAt='later')
+        self.bound = deepcopy(self.request)
+        with self.assertRaises(ValueError):
+            self.check()
 
 
 if __name__ == '__main__':

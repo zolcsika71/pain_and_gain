@@ -229,7 +229,8 @@ export function adaptRangedApproach(creep, plan, escape, friends, enemies, spaci
     // A continuation is plausible, never guaranteed. Do not pause a pursuit
     // for a stationary, receding, blocked or exhausted target.
     const next = { x: 2 * target.x - last.x, y: 2 * target.y - last.y };
-    if (range(creep, next) !== 3 || spacing.terrainAt(next) !== 0 || spacing.reserved.has(cellKey(next)) ||
+    if (next.x < 0 || next.y < 0 || next.x >= 100 || next.y >= 100 ||
+        range(creep, next) !== 3 || spacing.terrainAt(next) !== 0 || spacing.reserved.has(cellKey(next)) ||
         spacing.creeps.some(c => c.hits > 0 && sameCell(c, next))) return plan;
     // At range two even a moving healer stays within three after a single step.
     if (!friends.some(h => h.my && h.hits > 0 && range(creep, h) <= 2 && hasFunctioningPart(h, 'heal'))) return plan;

@@ -751,7 +751,10 @@ def versioned_travel_audit(strict,expected_build,map_check=None,match_id=None):
 # Diagnostic sessions restore the workspace before auditing. Bind the reserved
 # profile, never a setting inferred from an absent field in the console.
 BASELINE_BUILD = 'a11c1a24623ce2e984bc571bfe2d7af11f2b7ede4d8913db85f6520b04e09342'
-CURRENT_BUILD = '451ae1694e49a0344ac59ab0e1fdb616fe0e90cae9f1c5feba147dbff4722ffb'
+PUBLISHED_BUILD = '451ae1694e49a0344ac59ab0e1fdb616fe0e90cae9f1c5feba147dbff4722ffb'
+CURRENT_BUILD = '5e806d0945af2310d19007f33b35bf36008a19ec5edf1f43a8adcbde395c2e8e'
+SPILLOVER_BUILDS = (PUBLISHED_BUILD, CURRENT_BUILD)
+ORDINARY_BUILDS = (BASELINE_BUILD, *SPILLOVER_BUILDS)
 BASELINE_CONFIG = '9f6f40789fc914e07f2bc83164ab2b8e9c32ee496beecf1d23a32718d367c6e8'
 RAID_CONFIG = '0ff9a803ce454930e8fd6d0d4899fcb08680e3ffb51118917b4a96e40229c0f8'
 
@@ -806,7 +809,7 @@ def diagnostic_features(config, build):
     raid = b'export const flagRaidExperiment = true;'
     detour = b'export const raidGroupTravelDetourExperiment = true;'
     if raid not in config:
-        if build not in (BASELINE_BUILD, CURRENT_BUILD) or hashlib.sha256(config).hexdigest() != BASELINE_CONFIG:
+        if build not in ORDINARY_BUILDS or hashlib.sha256(config).hexdigest() != BASELINE_CONFIG:
             raise ValueError('unknown non-raid diagnostic profile')
         return False, False
     # The installed raid profile requires the same strict raid checks even
@@ -1078,9 +1081,9 @@ def baseline_tactics(path):
     exec(compile(text,str(path),'exec'),ns)
     def check(z,records,roster,enabled,focus,expected_build):
         diagnostic_raid(z,False,False)
-        if expected_build == CURRENT_BUILD:
+        if expected_build in SPILLOVER_BUILDS:
             # The legacy healing stage passes raid switches unconditionally.
-            # This exact profile has no raid, shared focus or melee focus.
+            # Each spillover profile has no raid, shared focus or melee focus.
             issues,stats,verified = ns['check_healing'](z,records,roster,False,expected_build)
             if not issues:
                 stats.update(ordinary_combat(z,records,verified))
@@ -1095,7 +1098,7 @@ def baseline_actions(z, records, build, terrain):
     """Require the ordinary decision/attempt stream, never raid route credit."""
     tick = z['tick']
     diagnostic_raid(z, False, False)
-    if (build not in (BASELINE_BUILD,CURRENT_BUILD) or type(tick) is not int or not 1 <= tick <= 2000
+    if (build not in ORDINARY_BUILDS or type(tick) is not int or not 1 <= tick <= 2000
             or set(z) != {'type','buildId','tick','phase','selectedFlagId','creeps','flags'}
             or z['type'] != 'game-state' or z['phase'] != 'before-actions' or z['buildId'] != build):
         raise ValueError('baseline snapshot')
@@ -1145,7 +1148,7 @@ def baseline_actions(z, records, build, terrain):
                     pending[key] = (d['decisionId'], channel, actor, action['method'], action['target'])
             elif (any(type(d['target'][k]) is not int for k in ('x','y'))
                   or pending.pop(d['actionId'], None) != (d['decisionId'], channel, actor, d['method'], d['target'])
-                  or build == CURRENT_BUILD and d['returnCode'] is None
+                  or build in SPILLOVER_BUILDS and d['returnCode'] is None
                   or d['returnCode'] is not None and (type(d['returnCode']) is not int or abs(d['returnCode']) >= 2**53)):
                 raise ValueError('baseline attempt')
         elif kind == 'runtime-cpu':
@@ -1153,7 +1156,7 @@ def baseline_actions(z, records, build, terrain):
             if (i != len(records)-2 or d['phase'] != 'after-actions' or d['unit'] != 'nanoseconds'
                     or d['limitKind'] != ('first-tick' if tick == 1 else 'ordinary-tick')
                     or type(limit) is not int or type(elapsed) is not int or not 0 < elapsed < limit <= 2**53-1
-                    or build == CURRENT_BUILD and limit != (1000000000 if tick == 1 else 100000000)
+                    or build in SPILLOVER_BUILDS and limit != (1000000000 if tick == 1 else 100000000)
                     or tick != 1 and elapsed >= min(80000000, 0.8*limit)):
                 raise ValueError('baseline CPU')
         elif kind == 'evidence-coverage':
@@ -1166,7 +1169,7 @@ def baseline_actions(z, records, build, terrain):
                 raise ValueError('baseline closure')
         elif d['phase'] != 'before-actions' or decisions or d['epoch'] != 1:
             raise ValueError('baseline membership phase')
-    if build == CURRENT_BUILD and (counts.get('membership-baseline',0) != int(tick==1)
+    if build in SPILLOVER_BUILDS and (counts.get('membership-baseline',0) != int(tick==1)
             or counts.get('membership-change',0) > int(tick!=1)):
         raise ValueError('baseline membership continuity')
     if (pending or not records or records[-1]['type'] != 'evidence-coverage' or counts.get('runtime-cpu') != 1

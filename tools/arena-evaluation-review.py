@@ -14,20 +14,100 @@ def strict_json(data):
     return json.loads(data,object_pairs_hook=unique,parse_constant=invalid)
 
 
+def same_json(left, right):
+    # Python otherwise equates booleans with integer versions and winner values.
+    return json.dumps(left,sort_keys=True) == json.dumps(right,sort_keys=True)
+
+
+def ordinary_metadata(metadata, validation, transport, slot, plan):
+    """Derive physical slots from the retained response, independently of the fetch receipt."""
+    match, ui, account = slot['replayId'], slot['terminalUI'], plan['account']
+    envelope = metadata['game']
+    game = envelope['game']
+    refs, first = game['usersCode'], game['firstPlayerIndex']
+    users, codes = envelope['users'], envelope['codes']
+    if (type(metadata['ok']) is not int or metadata['ok'] != 1
+            or envelope['_id'] != match or game['_id'] != match or game['status'] != 'finished'
+            or envelope['user'] != account['id'] or envelope['arena'] != plan['arenaId']
+            or type(game['meta']['ticks']) is not int or game['meta']['ticks'] != ui['ticks']
+            or not same_json(envelope.get('meta',{}).get('ticks',ui['ticks']),ui['ticks'])
+            or type(first) is not int or first not in (0,1)
+            or any(type(rows) is not list or len(rows) != 2 for rows in (refs,users,codes))
+            or refs[0] == refs[1]):
+        raise ValueError('ordinary metadata binding')
+
+    players = []
+    for ref in refs:
+        code, = [c for c in codes if c['_id'] == ref]
+        user, = [u for u in users if u['_id'] == code['user']]
+        player = dict(userId=user['_id'],username=user['username'],codeId=ref)
+        if any(type(value) is not str or not value.strip() for value in player.values()):
+            raise ValueError('ordinary player identity')
+        if 'version' in code:
+            player['version'] = code['version']
+        players.append(player)
+    if first == 1:
+        players.reverse()
+    own, = [p for p in players if p['userId'] == account['id']]
+    other = players[1-players.index(own)]
+    verified = slot['opponentVerified']
+    for player in players:
+        version = player.get('version')
+        if player is other and verified['username'] == 'System' and verified['version'] is None and version is None:
+            continue
+        if type(version) is not int or not (0 if player is own else 1) <= version < 2**53:
+            raise ValueError('ordinary code version')
+    if (own['username'] == other['username']
+            or any(account.get(k) is not None and not same_json(account[k],own[field])
+                   for k,field in [('username','username'),('name','username'),('codeId','codeId'),('codeVersion','version')])
+            or other['username'] != verified['username'] or not same_json(other.get('version'),verified['version'])
+            or not same_json(transport['opponentBinding'],other)):
+        raise ValueError('ordinary account or opponent')
+
+    identity = dict(matchId=match,status='finished',duration=ui['ticks'],players=players,
+                    ownSlot='player'+str(players.index(own)+1))
+    if 'hasReplay' in game:
+        identity['hasReplay'] = game['hasReplay']
+    terminal = dict(identity=identity,result=game['result'],meta=game['meta'],endedAt=game.get('endedAt'))
+    if 'createdAt' in game:
+        terminal['createdAt'] = game['createdAt']
+    if not same_json(validation['identity'],identity) or not same_json(transport['terminalMetadata'],terminal):
+        raise ValueError('ordinary terminal metadata')
+    # Winner indexes the original usersCode order, even when physical slots are reversed.
+    winner = game['result']['winner']
+    if type(winner) not in (int,float) or winner not in (0,0.5,1):
+        raise ValueError('ordinary winner')
+    outcome = 'Draw' if winner == 0.5 else 'Victory' if refs[0 if winner else 1] == own['codeId'] else 'Defeat'
+    if outcome != ui['result']:
+        raise ValueError('ordinary terminal outcome')
+
+
+def ordinary_checkpoint(request, bound, path, expected, pin):
+    """Resolve the pinned producer request without adopting the reader's checkpoint."""
+    checkpoint = request['checkpoint']
+    if ('checkpointSource' in request or 'checkpointSha256' in request
+            or not isinstance(expected['completedAt'],str) or not expected['completedAt'].strip()
+            or request['completionRecordedAt'] != expected['completedAt']):
+        raise ValueError('ordinary checkpoint evidence')
+    if isinstance(checkpoint,str):
+        if checkpoint != str(path) or not path.is_file() or path.stat().st_size > 1048576:
+            raise ValueError('ordinary checkpoint source')
+        raw = pin(path,bound['checkpointSha256'])
+        checkpoint = strict_json(raw.decode('utf-8'))
+        request = dict(request,checkpoint=checkpoint,checkpointSource=str(path),
+                       checkpointSha256=hashlib.sha256(raw).hexdigest())
+    if not same_json(checkpoint,expected) or not same_json(bound,request):
+        raise ValueError('ordinary checkpoint binding')
+
+
 def ordinary_sources(transport, windows, slot, plan, source, pin):
     """Match the adapter's exact bounded descriptors, including clipped final chunks."""
     match, duration = slot['replayId'], slot['terminalUI']['ticks']
-    identity = transport['terminalMetadata']['identity']
-    opponent = transport['opponentBinding']
-    own, = [p for p in identity['players'] if p['userId'] == plan['account']['id']]
-    other, = [p for p in identity['players'] if p != own]
     requests = transport['requests']
     ends = sorted({min(duration,100*((tick+99)//100)) for first,last in windows.values()
                    for tick in range(first,last+1)})
-    if (identity['matchId'] != match or identity['status'] != 'finished'
-            or transport['result'] != 'metadata-and-selected-opening-logs-retained'
-            or transport['credentialsRetained'] is not False or opponent != other
-            or any(opponent[k] != slot['opponentVerified'][k] for k in ('username','version'))
+    if (transport['result'] != 'metadata-and-selected-opening-logs-retained'
+            or transport['credentialsRetained'] is not False
             or transport['retries'] != 0 or len(requests) != 1+len(ends) or len(requests)>7
             or len({r['file'] for r in requests}) != len(requests) or source.is_symlink()):
         raise ValueError('ordinary transport identity')
@@ -44,19 +124,7 @@ def ordinary_sources(transport, windows, slot, plan, source, pin):
             raise ValueError('ordinary transport descriptor')
         raw = pin(source/name,request['sha256'])
         if end is None:
-            metadata = strict_json(raw)
-            envelope = metadata['game']
-            game = envelope['game']
-            codes, winner = game['usersCode'], game['result']['winner']
-            if (metadata['ok'] != 1 or envelope['_id'] != match or game['_id'] != match or game['status'] != 'finished'
-                    or len(codes) != 2 or set(codes) != {own['codeId'],other['codeId']} or codes[0] == codes[1]
-                    or type(winner) not in (int,float) or winner not in (0,0.5,1)
-                    or game['meta']['ticks'] != duration or envelope['user'] != plan['account']['id']
-                    or envelope['arena'] != plan['arenaId']):
-                raise ValueError('ordinary metadata binding')
-            outcome = 'Draw' if winner == 0.5 else 'Victory' if codes[0 if winner else 1] == own['codeId'] else 'Defeat'
-            if outcome != slot['terminalUI']['result']:
-                raise ValueError('ordinary terminal outcome')
+            ordinary_metadata(strict_json(raw),request['validation'],transport,slot,plan)
         else:
             if request['validation']['buildIds'] != [slot['expectedBuild']]:
                 raise ValueError('ordinary transport build')
@@ -150,7 +218,7 @@ def diagnostic_review(b, m, kind):
             raise ValueError('diagnostic pin mismatch: '+path.name)
         return raw
     execution = read(job/'execution-record.json')
-    if strict_json(pin(job/'manifest.json', execution['manifestSha256'])) != m:
+    if not same_json(strict_json(pin(job/'manifest.json', execution['manifestSha256'])),m):
         raise ValueError('diagnostic manifest mismatch')
     slot, = execution['slots']
     state = read(session/'state.json')
@@ -159,15 +227,16 @@ def diagnostic_review(b, m, kind):
     scheduled, = [j for j in plan['jobs'] if j['id'] == job.name]
     adapter = plan['adapter']
     if (plan['mode'] != 'diagnostic' or m['diagnosticMiddle'] is not True
-            or scheduled['variant'] != 'baseline' or scheduled['opponent'] != current['opponent']
-            or adapter['diagnosticMiddle'] is not True or m['opponent'] != current['opponent']
+            or scheduled['variant'] != 'baseline'
+            or adapter['diagnosticMiddle'] is not True
             or current['variant'] != 'baseline' or state['current'] != job.name
             or current['phase'] != 'collecting' or state['sourceRestored'] is not True
             or current['source'] != str(Path(m['workspace'])/'src')
             or execution['starts'] != 1 or execution['sourceChanged'] is not False
             or slot['slot'] != 1 or slot['phase'] != 'inactive-awaiting-independent-review'
             or slot['sourceRestored'] != plan['originalSource'] or current['terminalUI'] != slot['terminalUI']
-            or current['matchId'] != slot['replayId'] or current['opponent'] != slot['opponentVerified']):
+            or current['matchId'] != slot['replayId']
+            or any(not same_json(row['opponent'],slot['opponentVerified']) for row in (scheduled,current,m))):
         raise ValueError('diagnostic reservation')
     if adapter['legacyReviewSlot'] != m['legacyReviewSlot']:
         raise ValueError('diagnostic legacy runner')
@@ -219,18 +288,16 @@ def diagnostic_review(b, m, kind):
     if windows != transport['reviewWindows']:
         raise ValueError('diagnostic window binding')
     logs = ordinary_sources(transport,windows,slot,plan,s/'source',pin)
+    checkpoint = dict(enabledBuild=build,replayId=match,manifest=str(job/'manifest.json'),
+                      manifestSha256=execution['manifestSha256'],completedAt=transport['completedAt'])
     def window(label):
         stage = 'review' if label == 'opening' else 'review-'+label
         file = stage+'/observations.json'
         report = output(stage,stage+'/report.json')
         request = output('requests',stage+'-request.json')
         bound = strict_json(pin(s/stage/'request.json',report['requestHash']))['request']
-        if isinstance(request['checkpoint'],str):
-            if request['checkpoint'] != bound.pop('checkpointSource'):
-                raise ValueError('ordinary checkpoint source')
-            bound.pop('checkpointSha256')
-            request['checkpoint'] = bound['checkpoint']
-        if (bound != request or bound['replayId'] != match or bound['checkpoint']['enabledBuild'] != build
+        ordinary_checkpoint(request,bound,s/'checkpoint.json',checkpoint,pin)
+        if (bound['replayId'] != match
                 or bound['source']['root'] != str(s/'source')
                 or [bound['limits'][k] for k in ('firstTick','lastTick')] != windows[label]
                 or [(r['key'],r['file'],r['sha256']) for r in bound['logs']] !=

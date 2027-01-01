@@ -1,7 +1,7 @@
 # Foreground autonomous Arena evaluation
 
 **Native calibration is on HOLD.** The ordinary diagnostic auditor supports
-the [current runtime](../project-status.md) and its historical profile
+the [corrected runtime](../project-status.md) and both prior builds
 [offline](#ordinary-diagnostic-build-binding). No native run has qualified
 the current profile. The supervised attempt remains unspent.
 
@@ -505,11 +505,13 @@ chunks. No replay/action rerun, cache discovery or managed import is implied.
 
 ### Ordinary diagnostic build binding
 
-Offline non-raid review accepts two exact source digests. The permanent runtime
+Offline non-raid review accepts three exact source digests. The corrected runtime
+`5e806d0945af2310d19007f33b35bf36008a19ec5edf1f43a8adcbde395c2e8e`,
+the published runtime
 `451ae1694e49a0344ac59ab0e1fdb616fe0e90cae9f1c5feba147dbff4722ffb`
 and the historical runtime
 `a11c1a24623ce2e984bc571bfe2d7af11f2b7ede4d8913db85f6520b04e09342`
-both require configuration SHA-256
+all require configuration SHA-256
 `9f6f40789fc914e07f2bc83164ab2b8e9c32ee496beecf1d23a32718d367c6e8`.
 The reviewer checks the complete restored inventory, rehashes the trial
 sources and compares the generated module byte for byte. Matching settings
@@ -524,7 +526,7 @@ sources and the separately pinned trial config and build module. Missing evidenc
 unknown settings or a build mismatch stop review. Comparison sessions retain
 the installed strict runner.
 
-Both ordinary profiles enable only one healer escort and must omit raid
+All ordinary profiles enable only one healer escort and must omit raid
 and detour state. Each selected tick needs a bound
 before-action snapshot, complete decision and attempt evidence, CPU and closure.
 The reviewer checks ordinary movement goals, direct healer steps, birth and
@@ -536,11 +538,11 @@ descriptors to the reservation. It checks each reader request, report,
 extraction hash and selected tick against the retained console. A duplicate
 wire record still fails if extraction collapsed it. Within each window
 every tick needs exactly one snapshot and a complete ordered stream.
-The current profile requires integer call returns and CPU limits of
+Both spillover profiles require integer call returns and CPU limits of
 1,000,000,000 ns on tick one and 100,000,000 ns thereafter. Ordinary
 samples must stay below 80 ms. The terminal tick remains unobserved.
 
-Historical combat uses the pinned focus checker. Current combat independently
+Historical combat uses the pinned focus checker. Combat on both spillover profiles independently
 reconstructs [ordinary targeting](../../src/tactics/combat.js) in tactical
 order. Only accepted earlier attacks fund coverage. A redirect that depends
 on ranged damage must retain coverage after a one-cell step and may occur
@@ -548,8 +550,8 @@ once per tick. The checker accounts for modifiers, enemy healing, pending
 weapons and the final partial shot. These are intent checks. They do not
 establish damage or kills.
 
-The pinned healing auditor predates ordinary allocation. For both ordinary
-profiles the reviewer adapts its expected order, choices and reasons in memory.
+The pinned healing auditor predates ordinary allocation. For all three ordinary
+builds the reviewer adapts its expected order, choices and reasons in memory.
 The installed helper stays unchanged. Its exact SHA-256 and unique binding
 sites are required. A revision needs another review. The same checker runs
 in the window audits and the installed healing stage. It retains the helper's

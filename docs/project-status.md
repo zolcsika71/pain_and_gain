@@ -1,8 +1,10 @@
 # Development baseline · 1 January 2027
 
-**GO for local development.** The qualified [runtime](../src/debug/build-id.js) is
+The isolated corrective [runtime](../src/debug/build-id.js) is
+`5e806d0945af2310d19007f33b35bf36008a19ec5edf1f43a8adcbde395c2e8e`.
+The qualified permanent baseline remains
 `451ae1694e49a0344ac59ab0e1fdb616fe0e90cae9f1c5feba147dbff4722ffb`.
-The integration preserves the gameplay source and experiment settings.
+Only the disabled adaptive projection guard changes gameplay code.
 
 ## What is active
 
@@ -28,7 +30,7 @@ tests** with zero failures, cancellations, skips or todos. All ordered cases
 matched the retained qualification after accounting for two directory-dependent
 test titles. Reuse rests on the identical baseline files and permissions.
 The 696 focused passes are separate coverage and must not be added to the
-suite count. The diagnostic suite now covers **64 Python checks**,
+suite count. The published diagnostic suite covered **64 Python checks**,
 including the 47 original checks.
 Full reproduction used Node 24.22.1, npm 11.19.1, a verified copy of six
 historical Git inputs and an external release-candidate-11 with its own

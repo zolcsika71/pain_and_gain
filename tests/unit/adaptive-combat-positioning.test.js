@@ -312,3 +312,29 @@ test('the offline endpoint set excludes occupied, reserved and non-plain cells',
     assert.equal(endpoints(w).length, 6);
     assert(endpoints(w).every(p => p.y !== 9));
 });
+
+// Rotate the same diagonal approach through each map edge. A wall at a legal
+// projection still takes the ordinary blocked-pursuit path.
+for (const [edge, point] of Object.entries({
+    left: (x, y) => ({ x, y }),
+    right: (x, y) => ({ x: 99 - x, y }),
+    top: (x, y) => ({ x: y, y: x }),
+    bottom: (x, y) => ({ x: y, y: 99 - x }),
+})) {
+    for (const x of [-1, 0]) {
+        test(`adaptive projection at ${edge} edge ${x < 0 ? 'outside' : 'on the boundary'}`, () => {
+            const { r, e, friends, enemies, spacing } = world();
+            Object.assign(r, point(x + 3, 10));
+            Object.assign(e, point(x + 1, 6));
+            const escape = { tick: 2, from: point(x + 3, 9), to: point(x + 3, 10),
+                contacts: [{ id: e.id, ...point(x + 2, 5) }] };
+            const plan = { reason: pursue, target: e };
+            const reads = [];
+            const result = adaptRangedApproach(r, plan, escape, friends, enemies, {
+                ...spacing, adaptiveTick: 3, terrainAt(p) { reads.push(p); return 1; },
+            });
+            assert.equal(result, plan);
+            assert.deepEqual(reads, x < 0 ? [] : [point(x, 7)]);
+        });
+    }
+}
