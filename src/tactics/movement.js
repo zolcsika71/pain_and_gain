@@ -200,6 +200,64 @@ const cellKey = ({ x, y }) => `${x},${y}`;
 const recoveryMissLimit = 2;
 const sameCell = (a, b) => a.x === b.x && a.y === b.y;
 
+// Supplement an ordinary plan only after an accepted adjacent escape. Verify
+// arrival, observe one in-range hold, then consume the opportunity unconditionally.
+export function adaptRangedApproach(creep, plan, escape, friends, enemies, spacing) {
+    const tick = spacing.adaptiveTick;
+    const range = retreatSupportRange;
+    if (tick !== escape.tick + 1 || !sameCell(creep, escape.to) || creep.fatigue !== 0 ||
+        !injuredRanged(creep) || !hasFunctioningPart(creep, 'move') ||
+        creep.body.some(p => p.type === 'attack' || p.type === 'heal') ||
+        !Array.isArray(spacing.creeps) || spacing.creeps.length > 28 ||
+        ![...friends, ...enemies].every(c => spacing.creeps.includes(c) && c.exists !== false &&
+            Number.isFinite(c.fatigue) && c.fatigue >= 0) ||
+        typeof spacing.terrainAt !== 'function') return plan;
+    const mobile = e => e.fatigue === 0 && hasFunctioningPart(e, 'move');
+    const closingMelee = e => e.hits > 0 && mobile(e) && hasFunctioningPart(e, 'attack');
+    if (!escape.contacts && plan.reason === 'combat-in-range') {
+        const contacts = enemies.filter(e => closingMelee(e) && range(creep, e) === 5)
+            .map(({ id, x, y }) => ({ id, x, y }));
+        return contacts.length ? { ...plan, engagement: { ...plan.engagement,
+            escape: { ...escape, tick, contacts } } } : plan;
+    }
+    const target = plan.target;
+    if (plan.reason !== 'combat-approach' || !closingMelee(target) || range(creep, target) !== 4 ||
+        range(escape.from, target) !== 3 || spacing.flags?.some(f => sameCell(f, creep) || sameCell(f, escape.from)))
+        return plan;
+    const last = escape.contacts?.find(p => p.id === target.id);
+    if (!last || range(last, target) !== 1) return plan;
+    // A continuation is plausible, never guaranteed. Do not pause a pursuit
+    // for a stationary, receding, blocked or exhausted target.
+    const next = { x: 2 * target.x - last.x, y: 2 * target.y - last.y };
+    if (next.x < 0 || next.y < 0 || next.x >= 100 || next.y >= 100 ||
+        range(creep, next) !== 3 || spacing.terrainAt(next) !== 0 || spacing.reserved.has(cellKey(next)) ||
+        spacing.creeps.some(c => c.hits > 0 && sameCell(c, next))) return plan;
+    // At range two even a moving healer stays within three after a single step.
+    if (!friends.some(h => h.my && h.hits > 0 && range(creep, h) <= 2 && hasFunctioningPart(h, 'heal'))) return plan;
+    const shooters = enemies.filter(e => e.hits > 0 && hasFunctioningPart(e, 'ranged_attack'));
+    const reaches = (e, p) => range(e, p) <= (mobile(e) ? 4 : 3);
+    const current = shooters.filter(e => reaches(e, creep));
+    const additional = shooters.filter(e => !reaches(e, creep));
+    // Conservative one-step envelope, including vulnerability. Credit no heal.
+    const incoming = current.reduce((sum, e) => sum + 11 * e.body.filter(p =>
+        p.type === 'ranged_attack' && p.hits > 0).length, 0);
+    if (incoming >= creep.hits || !additional.length || !current.some(e => range(e, escape.from) <= 3)) return plan;
+
+    // moveTo is opaque. Require the old cell to be open, a spare safe exit,
+    // and extra shooter pressure on EVERY open plain step into firing range.
+    let reversal = false, exit = false, saferAdvance = false;
+    localRetreatStep(creep, enemies, spacing, () => false, (p, gate) => {
+        if (gate !== 9 && gate !== 6) return; // Open plain, including newly exposed cells.
+        const extra = additional.some(e => reaches(e, p));
+        if (range(p, target) <= 3) {
+            if (sameCell(p, escape.from)) reversal = true;
+            if (!extra || current.some(e => !reaches(e, p))) saferAdvance = true;
+        } else if (gate === 9 && !extra) exit = true;
+    });
+    if (!reversal || !exit || saferAdvance) return plan;
+    return { ...plan, target: null, targetKind: null, outcome: 'hold', reason: 'await-closing-melee' };
+}
+
 export function observeHealerRecovery(friends, { tick, history }) {
     if (!history.size) return null;
     const observed = new Map();

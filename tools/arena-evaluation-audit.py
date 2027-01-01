@@ -751,6 +751,10 @@ def versioned_travel_audit(strict,expected_build,map_check=None,match_id=None):
 # Diagnostic sessions restore the workspace before auditing. Bind the reserved
 # profile, never a setting inferred from an absent field in the console.
 BASELINE_BUILD = 'a11c1a24623ce2e984bc571bfe2d7af11f2b7ede4d8913db85f6520b04e09342'
+PUBLISHED_BUILD = '451ae1694e49a0344ac59ab0e1fdb616fe0e90cae9f1c5feba147dbff4722ffb'
+CURRENT_BUILD = '5e806d0945af2310d19007f33b35bf36008a19ec5edf1f43a8adcbde395c2e8e'
+SPILLOVER_BUILDS = (PUBLISHED_BUILD, CURRENT_BUILD)
+ORDINARY_BUILDS = (BASELINE_BUILD, *SPILLOVER_BUILDS)
 BASELINE_CONFIG = '9f6f40789fc914e07f2bc83164ab2b8e9c32ee496beecf1d23a32718d367c6e8'
 RAID_CONFIG = '0ff9a803ce454930e8fd6d0d4899fcb08680e3ffb51118917b4a96e40229c0f8'
 
@@ -768,7 +772,8 @@ def diagnostic_activation(variant, manifest, build):
             or variant['profilePins'] != {key: pins[key] for key in (config, generated)}):
         raise ValueError('diagnostic trial binding')
     files = {}
-    if (root/'src').is_symlink() or profile.is_symlink() or (profile/'src').is_symlink():
+    if (not root.is_absolute() or not profile.is_absolute() or root.resolve() != root
+            or profile.resolve() != profile or (root/'src').is_symlink() or (profile/'src').is_symlink()):
         raise ValueError('diagnostic source link')
     for path in (root/'src').rglob('*'):
         key = path.relative_to(root).as_posix()
@@ -776,15 +781,18 @@ def diagnostic_activation(variant, manifest, build):
             raise ValueError('diagnostic source link')
         if not path.is_file() or key.startswith('src/typings/') or path.suffix not in ('.js', '.mjs'):
             continue
-        if hashlib.sha256(path.read_bytes()).hexdigest() != variant['inactivePins'][key]:
+        restored = path.read_bytes()
+        if hashlib.sha256(restored).hexdigest() != variant['inactivePins'].get(key):
             raise ValueError('diagnostic restoration')
         source = profile/key if key in (config, generated) else path
         if source.is_symlink() or source.parent.is_symlink():
             raise ValueError('diagnostic profile link')
-        files[key] = source.read_bytes()
-        if hashlib.sha256(files[key]).hexdigest() != pins[key]:
+        files[key] = restored if source == path else source.read_bytes()
+        if hashlib.sha256(files[key]).hexdigest() != pins.get(key):
             raise ValueError('diagnostic source pin')
-    if 'src/main.mjs' not in files or set(files) != {k for k in pins if k.endswith(('.js', '.mjs')) and not k.startswith('src/typings/')}:
+    if (not {'src/main.mjs', config, generated} <= files.keys() or any(
+            set(files) != {k for k in inventory if k.endswith(('.js', '.mjs')) and not k.startswith('src/typings/')}
+            for inventory in (pins,variant['inactivePins']))):
         raise ValueError('diagnostic runtime inventory')
     digest = hashlib.sha256()
     for key in sorted(set(files) - {generated}):
@@ -801,7 +809,7 @@ def diagnostic_features(config, build):
     raid = b'export const flagRaidExperiment = true;'
     detour = b'export const raidGroupTravelDetourExperiment = true;'
     if raid not in config:
-        if build != BASELINE_BUILD or hashlib.sha256(config).hexdigest() != BASELINE_CONFIG:
+        if build not in ORDINARY_BUILDS or hashlib.sha256(config).hexdigest() != BASELINE_CONFIG:
             raise ValueError('unknown non-raid diagnostic profile')
         return False, False
     # The installed raid profile requires the same strict raid checks even
@@ -953,14 +961,112 @@ def ordinary_healing(z, records, roster, baseline, pure, capacity, modifier, key
     return order, actions, reasons
 
 
+def ordinary_combat(z, records, heals):
+    """Check current ordinary combat after healing and attempt order are verified."""
+    actors = {c['id']:c for c in z['creeps']}
+    enemies = [c for c in actors.values() if not c['my'] and c['hits'] > 0]
+    neutral = not any(f['effectType'] in {
+        'me': ('eff_attack_modifier','eff_ranged_attack_modifier'),
+        'enemy': ('eff_heal_modifier','eff_damage_taken_modifier'),
+        'neutral': (),
+    }[f['owner']] for f in z['flags'])
+    decisions = [d for d in records if d['type']=='action-decision' and d['channel']=='combat']
+    attempts = {r['actionId']:r for r in records if r['type']=='action-attempt'}
+    accepted = {e['id']:[] for e in enemies}
+    spent = False
+    counts = dict(focusShots=0, changedTargets=0, rangedShots=0, spilloverShots=0, focusTarget=None)
+
+    def power(actor, reach):
+        return actor['activeBodyParts'].get('attack' if reach == 1 else 'ranged_attack',0) * (30 if reach == 1 else 10)
+
+    def rank(target):
+        return gap(actor,target), target['id'].encode('utf-16-be','surrogatepass')
+
+    def redirect(primary, melee, pending):
+        hits = accepted[primary['id']]
+        if not neutral or sum(n for _,_,n in hits) < primary['hits']:
+            return None, False
+        ranged = sum(n for _,reach,n in hits if reach == 1) < primary['hits']
+        if ranged:
+            if spent or heal or power(actor,1):
+                return None, False
+            # Every one-cell endpoint in the shooter's footprint needs earlier coverage.
+            for x in range(max(0,primary['x']-1), min(100,primary['x']+2)):
+                for y in range(max(0,primary['y']-1), min(100,primary['y']+2)):
+                    cell = dict(x=x,y=y)
+                    if gap(actor,cell) <= 3 and sum(n for a,r,n in hits if gap(a,cell)<=r) < primary['hits']:
+                        return None, False
+        def supported(target):
+            return any(e['activeBodyParts'].get('heal') and gap(e,target) <= (5 if ranged else 3)
+                       for e in enemies)
+        if supported(primary):
+            return None, False
+        weapons = [(a,r,power(a,r)) for a in pending for r in (1,3) if a['hits']>0 and power(a,r)]
+        whole, partial = [], []
+        for e in enemies:
+            if (e is primary or gap(actor,e)>3 or supported(e)
+                    or not ranged and gap(actor,e)!=gap(actor,primary)):
+                continue
+            reserved = sum(n for _,_,n in accepted[e['id']])
+            reserved += sum(n for a,r,n in weapons if gap(a,e)<=r)
+            if e is melee:
+                reserved += power(actor,1)
+            remaining = e['hits'] - reserved
+            if remaining >= power(actor,3):
+                whole.append(e)
+            elif remaining > 0 and reserved and not weapons and not heal and not power(actor,1):
+                partial.append((-remaining,rank(e),e))
+        target = min(whole,key=rank) if whole else min(partial)[2] if partial else None
+        return target, ranged
+
+    order = [actors[d['actorId']] for d in decisions]
+    if (len(order) != len(heals) or {a['id'] for a in order} != set(heals)
+            or any(not a['my'] or a['hits'] <= 0 for a in order)):
+        raise ValueError('ordinary combat roster')
+    for index, (actor,d) in enumerate(zip(order,decisions)):
+        heal = heals[actor['id']]
+        can_shoot = power(actor,3) and (not heal or heal[0]!='rangedHeal')
+        ranged = min((e for e in enemies if gap(actor,e)<=3),key=rank,default=None) if can_shoot else None
+        melee = min((e for e in enemies if gap(actor,e)<=1),key=rank,default=None) if power(actor,1) and not heal else None
+        expected = []
+        if ranged:
+            other, backed = redirect(ranged,melee,order[index+1:])
+            reason = 'ranged-spillover' if other else 'ranged-spillover-fallback'
+            counts['rangedShots'] += 1
+            if other:
+                counts['spilloverShots'] += 1
+                spent |= backed
+            expected.append(('rangedAttack',other or ranged,3))
+        elif melee:
+            reason = 'target-in-range'
+        elif not power(actor,1) and not power(actor,3):
+            reason = 'no-functioning-weapon'
+        elif heal and (heal[0]=='rangedHeal' or not power(actor,3)):
+            reason = 'healing-compatibility'
+        else:
+            reason = 'no-target-in-range'
+        if melee:
+            expected.append(('attack',melee,1))
+        if d['reason'] != reason or len(d['actions']) != len(expected):
+            raise ValueError('ordinary combat choice')
+        for action,(method,target,reach) in zip(d['actions'],expected):
+            if (action['method'] != method or action['target'] !=
+                    dict(kind='creep',id=target['id'],x=target['x'],y=target['y'])):
+                raise ValueError('ordinary combat target')
+            if attempts[action['actionId']]['returnCode'] == 0:
+                accepted[target['id']].append((actor,reach,power(actor,reach)))
+    return counts
+
+
 def baseline_tactics(path):
     """Bind the ordinary policy to the pinned verifier in an isolated namespace."""
     import hashlib
     raw = path.read_bytes()
     if hashlib.sha256(raw).hexdigest() != '31223047cd7e7922fc2022b9e55dfc61c7493d88b0d059f7cb7d7924120b49ae':
         raise ValueError('unsupported healing policy interface')
-    # This helper predates ordinary allocation. Adapt only its prediction inputs.
-    # Preserve observation, choice, attempt, capacity and verified-heal focus checks.
+    if hashlib.sha256(path.with_name('audit-focus.py').read_bytes()).hexdigest() != '5813a08480c0e247bbba96be87539871de8817ac2045b4f3eadc8b97b5eeb72c':
+        raise ValueError('unsupported focus policy interface')
+    # Adapt healing predictions only. Historical combat still runs through check_tactics.
     text = raw.decode()
     anchor = ' completed={};dirty=True;'
     for old,new in (
@@ -975,6 +1081,15 @@ def baseline_tactics(path):
     exec(compile(text,str(path),'exec'),ns)
     def check(z,records,roster,enabled,focus,expected_build):
         diagnostic_raid(z,False,False)
+        if expected_build in SPILLOVER_BUILDS:
+            # The legacy healing stage passes raid switches unconditionally.
+            # Each spillover profile has no raid, shared focus or melee focus.
+            issues,stats,verified = ns['check_healing'](z,records,roster,False,expected_build)
+            if not issues:
+                stats.update(ordinary_combat(z,records,verified))
+            return issues,stats
+        if expected_build != BASELINE_BUILD:
+            raise ValueError('unknown ordinary tactics profile')
         return ns['check_tactics'](z,records,roster,enabled,focus,expected_build)
     return check
 
@@ -983,7 +1098,8 @@ def baseline_actions(z, records, build, terrain):
     """Require the ordinary decision/attempt stream, never raid route credit."""
     tick = z['tick']
     diagnostic_raid(z, False, False)
-    if (set(z) != {'type','buildId','tick','phase','selectedFlagId','creeps','flags'}
+    if (build not in ORDINARY_BUILDS or type(tick) is not int or not 1 <= tick <= 2000
+            or set(z) != {'type','buildId','tick','phase','selectedFlagId','creeps','flags'}
             or z['type'] != 'game-state' or z['phase'] != 'before-actions' or z['buildId'] != build):
         raise ValueError('baseline snapshot')
     actors = {c['id']: c for c in z['creeps']}
@@ -993,26 +1109,32 @@ def baseline_actions(z, records, build, terrain):
             or z['selectedFlagId'] != z['flags'][0]['id']):
         raise ValueError('baseline identity')
     pending, decisions, counts = {}, set(), {}
+    movement = iter(c['id'] for c in z['creeps'] if c['my'])
     kinds = ['membership-baseline','membership-change','action-decision','action-attempt','runtime-cpu']
     for i, d in enumerate(records):
         kind = d['type']
-        if (d['buildId'] != build or type(d['tick']) is not int or d['tick'] != tick or
+        if (type(d['formatVersion']) is not int or d['buildId'] != build or type(d['tick']) is not int or d['tick'] != tick or
                 type(d['sequence']) is not int or d['sequence'] != i or d['recordId'] != f'{tick}:{i}'
                 or 'flagRaid' in d or 'detour' in d or 'pair' in d):
             raise ValueError('baseline diagnostic binding')
+        if pending and (kind != 'action-attempt' or d['actionId'] != next(iter(pending))):
+            raise ValueError('baseline attempt order')
         if kind != 'evidence-coverage':
             if kind not in kinds or d['formatVersion'] != 1:
                 raise ValueError('baseline diagnostic type')
             counts[kind] = counts.get(kind, 0) + 1
         if kind in ('action-decision', 'action-attempt'):
             channel, actor = d['channel'], d['actorId']
-            if actor not in owned or d['phase'] != ('movement' if channel == 'movement' else 'tactics'):
+            if (channel not in ('movement','healing','combat') or actor not in owned
+                    or d['phase'] != ('movement' if channel == 'movement' else 'tactics')):
                 raise ValueError('baseline action binding')
             if kind == 'action-decision':
                 if (channel, actor) in decisions or d['decisionId'] != d['recordId']:
                     raise ValueError('baseline decision')
                 decisions.add((channel, actor))
                 if channel == 'movement':
+                    if next(movement,None) != actor:
+                        raise ValueError('baseline movement order')
                     baseline_movement(d, actors, flags, terrain)
                 elif (d['outcome'] != ('selected' if d['actions'] else 'no-action')
                         or d['reason'] not in TACTICAL_REASONS[channel][bool(d['actions'])]
@@ -1020,27 +1142,36 @@ def baseline_actions(z, records, build, terrain):
                     raise ValueError('baseline tactical decision')
                 for n, action in enumerate(d['actions']):
                     key = f"{d['decisionId']}#{n}"
-                    if action['actionId'] != key:
+                    if (action['actionId'] != key or any(type(action['target'][k]) is not int for k in ('x','y'))
+                            or channel == 'healing' and action['target']['kind'] != 'creep'):
                         raise ValueError('baseline action id')
                     pending[key] = (d['decisionId'], channel, actor, action['method'], action['target'])
-            elif (pending.pop(d['actionId'], None) != (d['decisionId'], channel, actor, d['method'], d['target'])
-                  or d['returnCode'] is not None and type(d['returnCode']) is not int):
+            elif (any(type(d['target'][k]) is not int for k in ('x','y'))
+                  or pending.pop(d['actionId'], None) != (d['decisionId'], channel, actor, d['method'], d['target'])
+                  or build in SPILLOVER_BUILDS and d['returnCode'] is None
+                  or d['returnCode'] is not None and (type(d['returnCode']) is not int or abs(d['returnCode']) >= 2**53)):
                 raise ValueError('baseline attempt')
         elif kind == 'runtime-cpu':
             elapsed, limit = d['elapsedNs'], d['limitNs']
             if (i != len(records)-2 or d['phase'] != 'after-actions' or d['unit'] != 'nanoseconds'
                     or d['limitKind'] != ('first-tick' if tick == 1 else 'ordinary-tick')
                     or type(limit) is not int or type(elapsed) is not int or not 0 < elapsed < limit <= 2**53-1
+                    or build in SPILLOVER_BUILDS and limit != (1000000000 if tick == 1 else 100000000)
                     or tick != 1 and elapsed >= min(80000000, 0.8*limit)):
                 raise ValueError('baseline CPU')
         elif kind == 'evidence-coverage':
             if (i != len(records)-1 or d['phase'] != 'after-actions' or d['formatVersion'] != 2 or d['closed'] is not True
+                    or any(type(d[k]) is not int for k in ('firstSequence','lastSequence','recordCount'))
+                    or any(type(v) is not int for v in d['counts'].values())
                     or (d['firstSequence'], d['lastSequence'], d['recordCount']) != (0, i-1, i)
                     or d['coveredTypes'] != kinds or d['counts'] != {**{k:counts.get(k,0) for k in kinds},
                     **{k+'-decisions':len(owned) for k in ('movement','healing','combat')}}):
                 raise ValueError('baseline closure')
-        elif d['phase'] != 'before-actions':
+        elif d['phase'] != 'before-actions' or decisions or d['epoch'] != 1:
             raise ValueError('baseline membership phase')
+    if build in SPILLOVER_BUILDS and (counts.get('membership-baseline',0) != int(tick==1)
+            or counts.get('membership-change',0) > int(tick!=1)):
+        raise ValueError('baseline membership continuity')
     if (pending or not records or records[-1]['type'] != 'evidence-coverage' or counts.get('runtime-cpu') != 1
             or decisions != {(k,i) for i in owned for k in ('movement','healing','combat')}):
         raise ValueError('incomplete baseline decisions')
@@ -1050,6 +1181,15 @@ def baseline_actions(z, records, build, terrain):
 def baseline_movement(d, actors, flags, terrain):
     # A moveTo goal does not identify a resolved step or an arrival.
     reason, actions = d['reason'], d['actions']
+    actor = actors[d['actorId']]
+    parts = actor['activeBodyParts']
+    reach = 1 if parts.get('attack') else 3 if parts.get('ranged_attack') else 0
+    if reason == 'combat-in-range' and not any(
+            not e['my'] and e['hits'] > 0 and gap(actor,e) <= reach for e in actors.values()):
+        raise ValueError('baseline combat hold')
+    if reason == 'injured-ally-in-range' and (not parts.get('heal') or not any(
+            c is not actor and c['my'] and 0 < c['hits'] < c['hitsMax'] and gap(actor,c)<=3 for c in actors.values())):
+        raise ValueError('baseline healing hold')
     if reason in ('escort-in-range','escort-approach','escort-fatigue-pause') and not actors[d['actorId']]['activeBodyParts'].get('heal'):
         raise ValueError('baseline escort actor')
     if not actions:
@@ -1066,20 +1206,28 @@ def baseline_movement(d, actors, flags, terrain):
     if any(type(target[k]) is not int or not 0 <= target[k] < 100 for k in ('x','y')):
         raise ValueError('baseline movement coordinates')
     if direct or reason in ('healer-pressure-retreat','ranged-melee-retreat'):
-        actor = actors[d['actorId']]
         if (target['kind'] != 'position' or target['id'] is not None or terrain[target['y']][target['x']] == 1
+                or not parts.get('ranged_attack' if reason == 'ranged-melee-retreat' else 'heal')
                 or max(abs(actor[k]-target[k]) for k in ('x','y')) != 1
                 or direct and (actor['fatigue'] or not actor['activeBodyParts'].get('heal')
                                or not actor['activeBodyParts'].get('move'))):
             raise ValueError('baseline movement position')
         return
     if reason in ('flag-fallback','abandoned-ranged-pursuit','rejoin-arrived','rejoin-support-lost','rejoin-timeout'):
+        if target['id'] != next(iter(flags)):
+            raise ValueError('baseline first flag')
         ref, kind = flags[target['id']], 'score-flag'
     else:
         ref, kind = actors[target['id']], 'creep'
         if reason not in ('combat-approach','injured-ally-approach','escort-approach','melee-rejoin-support') or (
                 ref['my'] != (reason != 'combat-approach') or ref['hits'] <= 0 or target['id'] == d['actorId']):
             raise ValueError('baseline movement actor')
+        distance = gap(actor,ref)
+        if (reason == 'combat-approach' and (not reach or not reach < distance <= 6)
+                or reason == 'injured-ally-approach' and (not parts.get('heal') or not 3 < distance <= 5
+                                                         or ref['hits'] >= ref['hitsMax'])
+                or reason == 'melee-rejoin-support' and (reach != 1 or not ref['activeBodyParts'].get('heal'))):
+            raise ValueError('baseline movement range')
     if target['kind'] != kind or (target['x'],target['y']) != (ref['x'],ref['y']):
         raise ValueError('baseline movement target')
 
@@ -1190,7 +1338,11 @@ def escort_history(windows, birth, node=None):
     import json
     seen = {}
     for window in windows:
+        previous = 0
         for row in window:
+            if type(row['tick']) is not int or row['tick'] <= previous:
+                raise ValueError('duplicate or unordered escort tick')
+            previous = row['tick']
             snapshot, = row['snapshots']
             value = snapshot['raw'], [r['raw'] for r in row['diagnostics']]
             if seen.setdefault(row['tick'],value) != value:

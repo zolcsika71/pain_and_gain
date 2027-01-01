@@ -102,7 +102,9 @@ export function planConcentratedAssault(o, previous=null, {read}) {
     }
     if(!flag||flag.scorePerTick!==4||group.some(c=>!c||!live(c))||!nominal(group[0],'heal')||
         group.slice(1).some(c=>!nominal(c,'attack')))return none('capability-or-support');
-    const binding=JSON.stringify(o.flags.map(f=>[f.id,f.x,f.y,f.effectType,f.scorePerTick]));
+    // Bind static flag geometry by ID without reordering the tactical observation.
+    const binding=JSON.stringify(o.flags.map(f=>[f.id,f.x,f.y,f.effectType,f.scorePerTick])
+        .sort(([a],[b])=>a<b?-1:a>b?1:0));
     if(previous&&(previous.binding!==binding||!Array.isArray(previous.frame)||previous.frame.length!==5||
         group.some((c,i)=>{const a=previous.frame[i];return !a||a.id!==c.id||
             cell(c)!==cell(a)&&(!a.next||cell(c)!==cell(a.next));})))return none('observation-binding');

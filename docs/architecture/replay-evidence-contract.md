@@ -1,25 +1,14 @@
 # Replay evidence contract
 
-The matched generated pair first observed ownership of flag `n` at tick 15
-with the feature enabled and tick 55 with it disabled. Birth and observations matched
-through tick 11. Both owned all seven flags at tick 200. Each adapter completed
-nine stages and resumed with zero stage dispatches.
-
-Retain the private quiet-fixture result. The next local task is a matched
-post-capture contact case for the attack-reduction tradeoff. Arena CPU and
-competitive win rate remain unmeasured.
-Results (local record) · Independent review (local record) · Checkpoint (local record).
-Enabled adapter qualification (local record).
-Retained window audits (local record).
-Opening audit (local record).
-Original audit refusal (local record).
-Previous ordered qualification (local record).
+See [project status](../project-status.md) for the active build. Historical
+fixture results apply only to their recorded inputs. This contract grants
+no access to managed captures.
 
 Previous checkpoint (2026-11-16): [private ranged-guidance primary](flag-raid-2026-10-28.md#supported-ranged-guidance--private-local-pass-2026-11-16)
 passes fixed bow1 progress with zero support failures. The one-expression change
 and build identity remain external; root layout/config/commands are unchanged.
 Ownership proxies tied and later cycling persisted. At that checkpoint, next was
-focused regression and the normal/health125 comparison now completed above.
+focused regression and the normal/health125 comparison.
 Earlier portable failures below retain their original decisions and boundaries.
 
 This document defines the versioned replay-diagnostic contract for Pain and

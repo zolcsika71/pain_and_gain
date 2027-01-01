@@ -1,9 +1,24 @@
 # Competitive development milestones
 
-Current administrative task (2026-12-19): [worktree consolidation](architecture/worktree-consolidation-2026-12-19.md).
-The strategy decisions and proposed next tasks below retain their original scope;
-this integration selects no new gameplay candidate and authorizes no native trial.
+## Local baseline · 1 January 2027
 
+The [permanent baseline](project-status.md) is qualified for local work.
+The December integration receipt covers 10,549 JavaScript cases. A separate
+64-check Python suite covers both diagnostic profiles. Healer Approach
+Safety Cycle 1 closed with a NO-GO. Its only positive observation measured
+weapon reach, and two timing gates failed. The candidate stays archived.
+
+**Offline diagnostic review passed** for
+`451ae1694e49a0344ac59ab0e1fdb616fe0e90cae9f1c5feba147dbff4722ffb`.
+The [auditor](architecture/arena-evaluation-workflow.md#ordinary-diagnostic-build-binding)
+passed the historical binding, generated three-window review and 600
+snapshot projections from six older recordings. No current native recording
+was qualified. The next gameplay decision is to select one new hypothesis
+for a bounded offline evaluation. Calibration and its tooling remain parked.
+
+Synchronization, publication and native calibration remain on HOLD.
+The dated milestones and trial directions below are historical. They do
+not reopen a candidate or spend the supervised attempt.
 
 Objective: improve match results against named opponents through changes traceable to a specific gameplay decision. This roadmap tracks competitive outcomes alongside the existing engineering milestones M1–M2h.
 
@@ -16,7 +31,7 @@ Objective: improve match results against named opponents through changes traceab
 | 5. Demonstrate repeatable competitive benefit | Conditional on attributable native evidence | Set build IDs, opponent versions, build order, sample budget, win threshold, per-opponent criteria and stop conditions before the authorized comparison. Report wins, the gameplay metric and CPU against those criteria. |
 | 6. Decide whether to adopt | Conditional on comparison evidence | Record adopt, hold or retire with evidence. For adoption, verify the release build and identify a tested rollback target. |
 
-## Current Codex task
+## Parked assault support guard · December 2026
 
 Milestone 4 is parked for the zGeneral v45 assault support guard. Milestone 3 passed offline through modeled observation 165, where the original assault stayed in assembly with deadline 201. The `df1abffd` native diagnostic in match `replay-ref-027` found no assault or regroup marker in commands 1–150, 151–400 or 1842–1891. The collector records the issued move or hold and leaves the winning ordinary destination with only the guard bypassed unknown. Command-164 offline receipt (local record) · Native closeout (local record)
 

@@ -10,7 +10,7 @@ const inside = p => Number.isInteger(p.x) && Number.isInteger(p.y) && p.x >= 0 &
 // `admission` must be the unmodified planFlagContest result for this observation.
 // Only the step map is a candidate. Admission, IDs, clock and release stay with
 // production; callers must still merge higher-priority reservations and execute.
-export function planGroupTravelDetour(o, admission, {read, reserved = new Set(), meleeGuard = null}) {
+export function planGroupTravelDetour(o, admission, {read, reserved = new Set(), meleeGuard = null, supportBudget}) {
     const work = Object.fromEntries(Object.keys(groupDetourLimits).map(k => [k, 0]));
     const unchanged = reason => ({status: 'unchanged', reason: staging && work.cells ? 'staging-' + reason : reason, moves: new Map(admission.moves), work});
     const s = admission.state;
@@ -27,7 +27,7 @@ export function planGroupTravelDetour(o, admission, {read, reserved = new Set(),
     if (!objective || !inside(objective) || group.some(c => !c || !living(c) || !inside(c)) ||
         !assembling && group.slice(1).some(c => range(c, group[0]) > 3)) return unchanged('not-assembled');
     if (approach && range(group[0], meleeGuard) <= 4) return unchanged('local-melee-contact');
-    return planGroupField(o, group, objective, {read, reserved, assembling, staging, meleeStage: staging && s.localMelee === true, unchanged, approachGuard: approach ? meleeGuard : null});
+    return planGroupField(o, group, objective, {read, reserved, assembling, staging, meleeStage: staging && s.localMelee === true, unchanged, supportBudget, approachGuard: approach ? meleeGuard : null});
 }
 
 // Quiet regrouping has no contest admission, objective lease or clock. Its
@@ -226,7 +226,7 @@ export function planQuietRelief(o,{donor,receiver,carried,escort,guards,anchor},
     return {...proposal,phase,reason:proposal.status==='planned'?'bounded-relief-'+phase:proposal.reason};
 }
 
-function planGroupField(o, group, objective, {read, reserved, assembling, staging, unchanged: fallback, approachGuard = null, meleeStage = false, remoteRoute = false, cohortPeel = false, neutralAssignment = false}) {
+function planGroupField(o, group, objective, {read, reserved, assembling, staging, unchanged: fallback, supportBudget, approachGuard = null, meleeStage = false, remoteRoute = false, cohortPeel = false, neutralAssignment = false}) {
     const work = Object.fromEntries(Object.keys(groupDetourLimits).map(k => [k, 0]));
     if(cohortPeel)work.cohortCandidateChecks=0;
     if(neutralAssignment)work.selectionChecks=0;
@@ -378,7 +378,7 @@ function planGroupField(o, group, objective, {read, reserved, assembling, stagin
         // Five-member preparation keeps the original quartet proof budget.
         const supported=(actor,p)=>!(meleeStage&&group.length===5&&
             work.supportPairs+(actor===healer?16:4)>groupDetourLimits.supportPairs)&&
-            supportedGroupStep(actor,p,group,moves,work);
+            supportedGroupStep(actor,p,group,moves,work,supportBudget);
         let leader = meleeStage ? group.slice(1).reduce((a,b)=>distances[index(a)]<=distances[index(b)]?a:b) : null;
         let weaponCandidates=null;
         if(cohortPeel){
@@ -574,7 +574,7 @@ function planGroupField(o, group, objective, {read, reserved, assembling, stagin
         distances[i] = goalDistances[i] - remaining;
     const healer = group[0], guns = group.slice(1), moves = new Map(group.map(c => [c.id, null]));
     const destinations = new Set(reserved);
-    const supported = (actor, next) => supportedGroupStep(actor, next, group, moves, work);
+    const supported = (actor, next) => supportedGroupStep(actor, next, group, moves, work, supportBudget);
     let forecast = null;
     for (const c of preparatory ? [healer, ...guns] : [...guns, healer]) {
         if (c.fatigue || range(c, goal) <= (c === healer ? 1 : 0)) continue;
@@ -691,11 +691,17 @@ function planRemoteAssembly(group, actor, {read, reserved, occupied, threats, wo
 
 // Shared by ordinary contest steps and detours. Current cells and each selected
 // destination are independent outcomes; a scheduled step never proves arrival.
-export function supportedGroupStep(actor, next, group, moves, work) {
+export function supportedGroupStep(actor, next, group, moves, work, supportBudget) {
     const healer = group[0], guns = group.slice(1), outcomes = c => [c, moves.get(c.id) ?? c];
     for (const gun of actor === healer ? guns : [actor])
         for (const p of gun === actor ? [gun, next] : outcomes(gun))
             for (const q of healer === actor ? [healer, next] : outcomes(healer)) {
+                // Charge only the endpoints actually checked, including
+                // short-circuit failures. A missed check invalidates the plan.
+                if (supportBudget) {
+                    if (supportBudget.remaining === 0) { supportBudget.exhausted = true; return false; }
+                    supportBudget.remaining--;
+                }
                 work.supportPairs++; if (range(p, q) > 3) return false;
             }
     return true;

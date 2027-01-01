@@ -11,9 +11,8 @@ with the feature enabled and tick 55 with it disabled. Birth and observations ma
 through tick 11. Both owned all seven flags at tick 200. Each adapter completed
 nine stages and resumed with zero stage dispatches.
 
-Retain the private quiet-fixture result. The next local task is a matched
-post-capture contact case for the attack-reduction tradeoff. Arena CPU and
-competitive win rate remain unmeasured.
+This historical quiet fixture left the post-capture attack-reduction
+tradeoff open. Arena CPU and competitive win rate remain unmeasured.
 Results (local record) · Independent review (local record) · Checkpoint (local record).
 Enabled adapter qualification (local record).
 Retained window audits (local record).

@@ -2039,3 +2039,38 @@ test('ranged-first owned masks, route reports and action closures retain the est
     assert.deepEqual(coverage.completeTicks,[w.tick]);assert.deepEqual(coverage.correlationIssues,[]);assert.deepEqual(coverage.gaps,[]);
     assert(d.routes.every(r=>[0,1].includes(r[1])));assert.equal(d.work.clones,d.queries);
 });
+
+
+// Baseline Recovery Cycle 1: the raw adaptive switch must be strictly false.
+// This includes false-like malformed exports: the derived adaptive gate is
+// already false when wings are requested and cannot enforce this exclusion.
+for (const mode of ['pincer','concentrated','compact','staged','lanes','ranged']) {
+    for (const [label, value] of [['true',true],['undefined',undefined],['null',null],
+        ['zero',0],['one',1],['empty string',''],['false string','false'],
+        ['true string','true'],['array',[]],['object',{}]]) {
+        test(`raw adaptive ${label} excludes ${mode} before wing work and preserves fallback`,async t=>{
+            const options={mode,configurationOverrides:{adaptiveCombatPositioningExperiment:value}};
+            const rejected=await world(t,options),d=frame(rejected,1);
+            assert.equal(d.reason,'incompatible-configuration');
+            assert.equal(d.queries,0);assert.equal(d.ownedMask,0);
+            assert.equal(rejected.matrices,0);assert.equal(rejected.wingRequests.length,0);
+            assert.equal(rejected.wingPlan.moves,null);assert.equal(owned(rejected).length,0);
+            for(const value of Object.values(d.work))assert.equal(value,0);
+            assert(!rejected.logs.some(r=>r.type==='action-decision'&&r.channel==='movement'&&/^two-wing-/.test(r.reason)));
+            const calls=structuredClone(rejected.calls);
+            const decisions=semantic(rejected.logs.filter(r=>r.type==='action-decision'||r.type==='action-attempt'));
+            t.mock.restoreAll();
+            const ordinary=await world(t,{...options,enabled:false,
+                configurationOverrides:{adaptiveCombatPositioningExperiment:false}});
+            frame(ordinary,1);
+            assert.deepEqual(calls,ordinary.calls);
+            assert.deepEqual(decisions,semantic(ordinary.logs.filter(r=>r.type==='action-decision'||r.type==='action-attempt')));
+        });
+    }
+    test(`strict-false adaptive retains valid ${mode} admission`,async t=>{
+        const w=await world(t,{mode,configurationOverrides:{adaptiveCombatPositioningExperiment:false}});
+        const d=frame(w,1);
+        assert.equal(d.phase,'assemble');assert.equal(d.reason,'forming');
+        assert(w.matrices>0);assert(w.wingRequests.length>0);assert(w.wingPlan.moves instanceof Map);
+    });
+}

@@ -29,6 +29,9 @@ const engagements = new Map();
 const healerRecoveryHistory = new Map();
 const healerFlagRecoveryHistory = new Map();
 const { oneHealerEscortExperiment, oneScoutFlagExperiment, scoutHoldExperiment, squadPairExperiment } = configuration;
+const adaptivePositioning = configuration.adaptiveCombatPositioningExperiment === true &&
+    Object.entries(configuration).every(([name, value]) => !name.endsWith('Experiment') ||
+        name === 'adaptiveCombatPositioningExperiment' || name === 'oneHealerEscortExperiment' || value === false);
 let secondaryObjective = null;
 let openingConcentrationLimit = null;
 let supportLockedEngagement = null;
@@ -132,7 +135,7 @@ export function runTick() {
         typeof rangedScreen === 'boolean' && (rangedScreen === false || contactCompatible);
     const wingsRequested = configuration.twoWingExperiment === true;
     const wingsCompatible = wingsRequested && !raidRequested && [configuration.oneScoutFlagExperiment, configuration.scoutHoldExperiment,
-        configuration.squadPairExperiment, configuration.secondaryObjectiveExperiment,
+        configuration.squadPairExperiment, configuration.secondaryObjectiveExperiment, configuration.adaptiveCombatPositioningExperiment,
         configuration.healerUsefulClosingExperiment, configuration.supportLockedEngagementExperiment,
         configuration.openingDeploymentExperiment, configuration.openingRouteProbeExperiment,
         configuration.openingRouteAdoptionExperiment, configuration.openingJointProposalsExperiment,
@@ -313,6 +316,7 @@ export function runTick() {
         escortPlan?.escort, escortPlan?.escort ? diagnostic => logHealerEscortDiagnostic({ tick: state.tick,
             phase: 'movement', reason: null, ...diagnostic }) : null, actionReporter, !openingRequested && scoutHoldExperiment,
         pairPlan, { creeps: state.creeps, terrainAt: getTerrainAt, flags, flagDefense: ordinaryFlagTravel, healingMoves,
+            adaptiveTick: adaptivePositioning ? state.tick : null,
             healerRecovery: { tick: state.tick, history: healerRecoveryHistory,
                 flagHistory: ordinaryFlagTravel ? healerFlagRecoveryHistory : undefined }
         }, secondary?.fallbackById, raid?.moves ?? prepared?.moves,

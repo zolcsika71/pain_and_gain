@@ -3,6 +3,194 @@ from pathlib import Path
 import hashlib,json,sys,runpy
 
 
+def strict_json(data):
+    def unique(pairs):
+        result = dict(pairs)
+        if len(result) != len(pairs):
+            raise ValueError('duplicate evidence key')
+        return result
+    def invalid(value):
+        raise ValueError('nonfinite evidence number')
+    return json.loads(data,object_pairs_hook=unique,parse_constant=invalid)
+
+
+def same_json(left, right):
+    # Python otherwise equates booleans with integer versions and winner values.
+    return json.dumps(left,sort_keys=True) == json.dumps(right,sort_keys=True)
+
+
+def ordinary_metadata(metadata, validation, transport, slot, plan):
+    """Derive physical slots from the retained response, independently of the fetch receipt."""
+    match, ui, account = slot['replayId'], slot['terminalUI'], plan['account']
+    envelope = metadata['game']
+    game = envelope['game']
+    refs, first = game['usersCode'], game['firstPlayerIndex']
+    users, codes = envelope['users'], envelope['codes']
+    if (type(metadata['ok']) is not int or metadata['ok'] != 1
+            or envelope['_id'] != match or game['_id'] != match or game['status'] != 'finished'
+            or envelope['user'] != account['id'] or envelope['arena'] != plan['arenaId']
+            or type(game['meta']['ticks']) is not int or game['meta']['ticks'] != ui['ticks']
+            or not same_json(envelope.get('meta',{}).get('ticks',ui['ticks']),ui['ticks'])
+            or type(first) is not int or first not in (0,1)
+            or any(type(rows) is not list or len(rows) != 2 for rows in (refs,users,codes))
+            or refs[0] == refs[1]):
+        raise ValueError('ordinary metadata binding')
+
+    players = []
+    for ref in refs:
+        code, = [c for c in codes if c['_id'] == ref]
+        user, = [u for u in users if u['_id'] == code['user']]
+        player = dict(userId=user['_id'],username=user['username'],codeId=ref)
+        if any(type(value) is not str or not value.strip() for value in player.values()):
+            raise ValueError('ordinary player identity')
+        if 'version' in code:
+            player['version'] = code['version']
+        players.append(player)
+    if first == 1:
+        players.reverse()
+    own, = [p for p in players if p['userId'] == account['id']]
+    other = players[1-players.index(own)]
+    verified = slot['opponentVerified']
+    for player in players:
+        version = player.get('version')
+        if player is other and verified['username'] == 'System' and verified['version'] is None and version is None:
+            continue
+        if type(version) is not int or not (0 if player is own else 1) <= version < 2**53:
+            raise ValueError('ordinary code version')
+    if (own['username'] == other['username']
+            or any(account.get(k) is not None and not same_json(account[k],own[field])
+                   for k,field in [('username','username'),('name','username'),('codeId','codeId'),('codeVersion','version')])
+            or other['username'] != verified['username'] or not same_json(other.get('version'),verified['version'])
+            or not same_json(transport['opponentBinding'],other)):
+        raise ValueError('ordinary account or opponent')
+
+    identity = dict(matchId=match,status='finished',duration=ui['ticks'],players=players,
+                    ownSlot='player'+str(players.index(own)+1))
+    if 'hasReplay' in game:
+        identity['hasReplay'] = game['hasReplay']
+    terminal = dict(identity=identity,result=game['result'],meta=game['meta'],endedAt=game.get('endedAt'))
+    if 'createdAt' in game:
+        terminal['createdAt'] = game['createdAt']
+    if not same_json(validation['identity'],identity) or not same_json(transport['terminalMetadata'],terminal):
+        raise ValueError('ordinary terminal metadata')
+    # Winner indexes the original usersCode order, even when physical slots are reversed.
+    winner = game['result']['winner']
+    if type(winner) not in (int,float) or winner not in (0,0.5,1):
+        raise ValueError('ordinary winner')
+    outcome = 'Draw' if winner == 0.5 else 'Victory' if refs[0 if winner else 1] == own['codeId'] else 'Defeat'
+    if outcome != ui['result']:
+        raise ValueError('ordinary terminal outcome')
+
+
+def ordinary_checkpoint(request, bound, path, expected, pin):
+    """Resolve the pinned producer request without adopting the reader's checkpoint."""
+    checkpoint = request['checkpoint']
+    if ('checkpointSource' in request or 'checkpointSha256' in request
+            or not isinstance(expected['completedAt'],str) or not expected['completedAt'].strip()
+            or request['completionRecordedAt'] != expected['completedAt']):
+        raise ValueError('ordinary checkpoint evidence')
+    if isinstance(checkpoint,str):
+        if checkpoint != str(path) or not path.is_file() or path.stat().st_size > 1048576:
+            raise ValueError('ordinary checkpoint source')
+        raw = pin(path,bound['checkpointSha256'])
+        checkpoint = strict_json(raw.decode('utf-8'))
+        request = dict(request,checkpoint=checkpoint,checkpointSource=str(path),
+                       checkpointSha256=hashlib.sha256(raw).hexdigest())
+    if not same_json(checkpoint,expected) or not same_json(bound,request):
+        raise ValueError('ordinary checkpoint binding')
+
+
+def ordinary_sources(transport, windows, slot, plan, source, pin):
+    """Match the adapter's exact bounded descriptors, including clipped final chunks."""
+    match, duration = slot['replayId'], slot['terminalUI']['ticks']
+    requests = transport['requests']
+    ends = sorted({min(duration,100*((tick+99)//100)) for first,last in windows.values()
+                   for tick in range(first,last+1)})
+    if (transport['result'] != 'metadata-and-selected-opening-logs-retained'
+            or transport['credentialsRetained'] is not False
+            or transport['retries'] != 0 or len(requests) != 1+len(ends) or len(requests)>7
+            or len({r['file'] for r in requests}) != len(requests) or source.is_symlink()):
+        raise ValueError('ordinary transport identity')
+    logs = {}
+    for request,end in zip(requests,[None]+ends):
+        suffix = '' if end is None else '/log/'+str(end)
+        name = request['file']
+        if (Path(name).name != name or name in ('','.','..')
+                or request['url'] != 'https://arena.screeps.com/api/game/'+match+suffix
+                or request['suffix'] != suffix or request['end'] != end or request['status'] != 200
+                or request['validation']['status'] != 'valid' or type(request['bytes']) is not int
+                or not 0 < request['bytes'] <= (8 if end else 1)*1048576
+                or (source/name).stat().st_size != request['bytes']):
+            raise ValueError('ordinary transport descriptor')
+        raw = pin(source/name,request['sha256'])
+        if end is None:
+            ordinary_metadata(strict_json(raw),request['validation'],transport,slot,plan)
+        else:
+            if request['validation']['buildIds'] != [slot['expectedBuild']]:
+                raise ValueError('ordinary transport build')
+            logs['1/0/'+request['url']] = request
+    return logs
+
+
+def ordinary_window(observation, report, digest, window, logs, source, pin, match, build):
+    """Bind the extraction to the retained console, including duplicates lost to deduplication."""
+    first,last = window
+    expected = list(range(first,last+1))
+    coverage = observation['diagnosticCoverage']
+    extraction = report['extraction']
+    selected = {k:r for k,r in logs.items() if r['end']>=first and (r['end']-1)//100*100<last}
+    hashes = {k:r['sha256'] for k,r in selected.items()}
+    inputs = {r['key']:r['inputProvenance'] for r in report['responses']}
+    if (report['status'] != 'extracted' or report['identification']['replayId'] != match
+            or report['buildVerification']['status'] != 'matching'
+            or report['buildVerification']['observed'] != [dict(key=k,buildId=build) for k in selected]
+            or len(report['responses']) != len(selected) or len(observation['sources']) != len(selected)
+            or {r['key']:r['sha256'] for r in report['responses']} != hashes
+            or {r['key']:r['inputSha256'] for r in observation['sources']} != hashes
+            or any(r != dict(key=r['key'],**inputs[r['key']]) or r['decodedInputSha256'] != r['inputSha256']
+                   or r['representation'] != 'decoded-console-json' or r['presentIntegrity'] != 'input-byte-pin-matched'
+                   for r in observation['sources'])
+            or extraction != dict(status='complete',artifact='observations.json',sha256=digest,
+                                  firstTick=first,lastTick=last,gaps=[],conflicts=[],coverage=coverage)
+            or observation['gaps'] != [] or observation['conflicts'] != []
+            or any(type(t['tick']) is not int for t in observation['ticks'])
+            or [t['tick'] for t in observation['ticks']] != expected
+            or any(type(t) is not int for t in [coverage['firstTick'],coverage['lastTick'],*coverage['completeTicks']])
+            or [coverage['firstTick'],coverage['lastTick']] != window or coverage['completeTicks'] != expected
+            or any(coverage[k] != [] for k in ('missingClosures','gaps','duplicateRecordIds','conflicts','correlationIssues'))):
+        raise ValueError('baseline diagnostic coverage or provenance')
+    rows = {row['tick']:row for row in observation['ticks']}
+    for key,r in selected.items():
+        console = strict_json(pin(source/r['file'],r['sha256']))
+        for tick in range(max(first,(r['end']-1)//100*100+1),min(last,r['end'])+1):
+            row = rows[tick]
+            snapshots, diagnostics, maps = [], [], []
+            for line in console[str(tick)].split('\n'):
+                if not line.strip():
+                    continue
+                entry = strict_json(line)
+                if type(entry['tick']) is not int or entry['tick'] != tick or entry['buildId'] != build:
+                    raise ValueError('ordinary source tick or build')
+                if entry['type'] == 'game-state':
+                    snapshots.append(line)
+                elif entry['type'] == 'map-state':
+                    if snapshots or tick != 1 or entry['phase'] != 'before-actions' or entry['formatVersion'] != 1:
+                        raise ValueError('ordinary map order')
+                    payload = json.dumps(entry['map'],sort_keys=True,separators=(',',':'),ensure_ascii=False)
+                    maps.append(hashlib.sha256((payload+'\n').encode()).hexdigest())
+                else:
+                    if bool(snapshots) == (entry['type'] in ('membership-baseline','membership-change')):
+                        raise ValueError('ordinary snapshot order')
+                    diagnostics.append((entry['type'],line))
+            if tick == 1 and (len(maps)!=1 or maps != r['validation']['mapChecksums']):
+                raise ValueError('ordinary map source')
+            if (len(snapshots)!=1 or row['snapshots'] != [dict(source=key,raw=snapshots[0])]
+                    or any(d['source']!=key for d in row['diagnostics'])
+                    or [(d['type'],d['raw']) for d in row['diagnostics']] != diagnostics):
+                raise ValueError('ordinary source record mismatch')
+    return observation['ticks']
+
+
 def bind_ordinary_healing(body, namespace, check):
     """Keep the installed transport, birth, reporting, deduplication and exit logic."""
     binding = "check=runpy.run_path(str(p/'audit-healing.py'))['check_tactics']"
@@ -21,27 +209,38 @@ def diagnostic_review(b, m, kind):
     job, session = b.parent, b.parents[2]
     s = b/'slot01'
     def read(path):
-        return json.loads(path.read_bytes())
+        return strict_json(path.read_bytes())
     def pin(path, expected):
-        if path.is_symlink() or hashlib.sha256(path.read_bytes()).hexdigest() != expected:
+        if path.resolve() != path or not path.is_file():
+            raise ValueError('diagnostic path: '+path.name)
+        raw = path.read_bytes()
+        if hashlib.sha256(raw).hexdigest() != expected:
             raise ValueError('diagnostic pin mismatch: '+path.name)
+        return raw
     execution = read(job/'execution-record.json')
-    pin(job/'manifest.json', execution['manifestSha256'])
+    if not same_json(strict_json(pin(job/'manifest.json', execution['manifestSha256'])),m):
+        raise ValueError('diagnostic manifest mismatch')
     slot, = execution['slots']
     state = read(session/'state.json')
-    pin(session/'plan.json', state['planHash'])
-    plan = read(session/'plan.json')
+    plan = strict_json(pin(session/'plan.json', state['planHash']))
     current, = [j for j in state['jobs'] if j['id'] == job.name]
+    scheduled, = [j for j in plan['jobs'] if j['id'] == job.name]
     adapter = plan['adapter']
     if (plan['mode'] != 'diagnostic' or m['diagnosticMiddle'] is not True
+            or scheduled['variant'] != 'baseline'
+            or adapter['diagnosticMiddle'] is not True
             or current['variant'] != 'baseline' or state['current'] != job.name
             or current['phase'] != 'collecting' or state['sourceRestored'] is not True
             or current['source'] != str(Path(m['workspace'])/'src')
             or execution['starts'] != 1 or execution['sourceChanged'] is not False
             or slot['slot'] != 1 or slot['phase'] != 'inactive-awaiting-independent-review'
             or slot['sourceRestored'] != plan['originalSource'] or current['terminalUI'] != slot['terminalUI']
-            or current['matchId'] != slot['replayId'] or current['opponent'] != slot['opponentVerified']):
+            or current['matchId'] != slot['replayId']
+            or any(not same_json(row['opponent'],slot['opponentVerified']) for row in (scheduled,current,m))):
         raise ValueError('diagnostic reservation')
+    if adapter['legacyReviewSlot'] != m['legacyReviewSlot']:
+        raise ValueError('diagnostic legacy runner')
+    pin(Path(m['legacyReviewSlot']),adapter['reviewHelpers'][m['legacyReviewSlot']])
     pin(b/'review-slot.py', adapter['executionHelpers']['review-slot.py'])
     audit = job/'audit-melee-travel.py'
     pin(audit, plan['workflowPins']['tools/arena-evaluation-audit.py'])
@@ -54,8 +253,7 @@ def diagnostic_review(b, m, kind):
         info = stages[stage]
         if not info['completed']:
             raise ValueError('incomplete diagnostic stage')
-        pin(s/name, info['outputs']['execution/slot01/'+name])
-        return read(s/name)
+        return strict_json(pin(s/name, info['outputs']['execution/slot01/'+name]))
     def helper(name):
         path, = [Path(p) for p in adapter['reviewHelpers'] if Path(p).name == name]
         pin(path, adapter['reviewHelpers'][str(path)])
@@ -68,15 +266,10 @@ def diagnostic_review(b, m, kind):
         if helper('audit-focus.py') != healing.with_name('audit-focus.py'):
             raise ValueError('focus helper location')
         tactics = module['baseline_tactics'](healing)
-        if kind == 'healing':
-            for name in ('review','review-tail'):
-                for file in ('observations.json','report.json'):
-                    output(name,name+'/'+file)
-            return detour, tactics
     suffix = '' if kind == 'opening' else '-'+kind
     name = 'review'+suffix
-    observation = output(name, name+'/observations.json')
     if raid:
+        observation = output(name, name+'/observations.json')
         for tick in observation['ticks']:
             snapshot, = tick['snapshots']
             module['diagnostic_raid'](json.loads(snapshot['raw']), True, detour)
@@ -89,23 +282,43 @@ def diagnostic_review(b, m, kind):
             or transport['shutdown'] != 'ticket-release-acknowledged-and-child-exit-confirmed'
             or type(duration) is not int or not 2 <= duration <= 2000):
         raise ValueError('diagnostic transport')
-    for request in transport['requests']:
-        pin(s/'source'/request['file'], request['sha256'])
     windows = {'opening':[1,min(150,duration-1)],'tail':[max(1,duration-50),duration-1]}
     if duration > 151:
         windows['middle'] = [151,min(400,duration-1)]
     if windows != transport['reviewWindows']:
         raise ValueError('diagnostic window binding')
+    logs = ordinary_sources(transport,windows,slot,plan,s/'source',pin)
+    checkpoint = dict(enabledBuild=build,replayId=match,manifest=str(job/'manifest.json'),
+                      manifestSha256=execution['manifestSha256'],completedAt=transport['completedAt'])
+    def window(label):
+        stage = 'review' if label == 'opening' else 'review-'+label
+        file = stage+'/observations.json'
+        report = output(stage,stage+'/report.json')
+        request = output('requests',stage+'-request.json')
+        bound = strict_json(pin(s/stage/'request.json',report['requestHash']))['request']
+        ordinary_checkpoint(request,bound,s/'checkpoint.json',checkpoint,pin)
+        if (bound['replayId'] != match
+                or bound['source']['root'] != str(s/'source')
+                or [bound['limits'][k] for k in ('firstTick','lastTick')] != windows[label]
+                or [(r['key'],r['file'],r['sha256']) for r in bound['logs']] !=
+                   [(r['key'],logs[r['key']]['file'],r['sha256']) for r in report['responses']]
+                or any(r['provenance'] != bound['source']['provenance'] for r in report['responses'])):
+            raise ValueError('ordinary reader request')
+        return ordinary_window(output(stage,file),report,
+                               stages[stage]['outputs']['execution/slot01/'+file],
+                               windows[label],logs,s/'source',pin,match,build)
+    opening = window('opening')
+    if kind == 'healing':
+        window('tail')
+        # The installed healing stage must follow both successful per-frame audits.
+        for stage,file in [('audit-opening','metrics.json'),('audit-tail','tail-metrics.json')]:
+            result = output(stage,file)
+            if (result['expectedBuild'] != build or result['matchId'] != match
+                    or result['observableAcceptance'] is not True or result['issues'] != []):
+                raise ValueError('ordinary prerequisite audit')
+        return detour, tactics
     first, last = windows[kind]
-    expected = list(range(first,last+1))
-    coverage = observation['diagnosticCoverage']
-    if (output(name,name+'/report.json')['status'] != 'extracted'
-            or observation['gaps'] != [] or observation['conflicts'] != []
-            or [t['tick'] for t in observation['ticks']] != expected
-            or [coverage['firstTick'],coverage['lastTick']] != windows[kind]
-            or coverage['completeTicks'] != expected
-            or any(coverage[k] != [] for k in ('missingClosures','gaps','duplicateRecordIds','conflicts','correlationIssues'))):
-        raise ValueError('baseline diagnostic coverage')
+    ticks = opening if kind=='opening' else window(kind)
     check = output('map' if not suffix else kind+'-map','map-check'+suffix+'.json')
     terrain = module['public_pair_map'](check,match)
     maps = [v for r in transport['requests'] if r['suffix'].startswith('/log/') for v in r['validation']['mapChecksums']]
@@ -119,7 +332,6 @@ def diagnostic_review(b, m, kind):
         if type(z['tick']) is not int or z['tick'] != row['tick']:
             raise ValueError('baseline snapshot tick')
         return z
-    opening = output('review','review/observations.json')['ticks']
     initial = snapshot(opening[0])
     birth = derive(initial,build)
     scouts = {i for i,parts in birth['roster'].items() if birth['owners'][i]
@@ -140,12 +352,12 @@ def diagnostic_review(b, m, kind):
     # All reader stages finish before the audits. Tail can overlap both other
     # windows, and runs before middle. Never reset one-use state at a boundary.
     selected = [opening]
-    if kind != 'opening' and 'middle' in windows:
-        selected.append(output('review-middle','review-middle/observations.json')['ticks'])
-    if kind == 'tail':
-        selected.append(observation['ticks'])
+    if kind == 'tail' and 'middle' in windows:
+        selected.append(window('middle'))
+    if kind != 'opening':
+        selected.append(ticks)
     module['escort_history'](selected,birth,Path(plan['node']))
-    for row in observation['ticks']:
+    for row in ticks:
         z = snapshot(row)
         ds = [json.loads(d['raw']) for d in row['diagnostics']]
         ds = [d for d in ds if d['type'] != 'healer-escort']
@@ -226,65 +438,66 @@ def review_middle(b,m,detour_enabled):
  # Completed negative evidence is returned to the guarded collector as invalid;
  # unexpected/malformed verifier failures raise and remain an unknown stage.
 
-b=Path(__file__).resolve().parent
-m=json.loads((b.parent/'manifest.json').read_text())
-source=Path(m['legacyReviewSlot'])
-assert source.is_absolute()
-raw=source.read_bytes()
-assert hashlib.sha256(raw).hexdigest()==m['reviewHelpers'][str(source)]
-detour_enabled, ordinary_check = diagnostic_review(b,m,sys.argv[2]) if m.get('evaluationMode') == 'diagnostic' else (True,None)
-if len(sys.argv)>2 and sys.argv[2]=='middle':
- review_middle(b,m,detour_enabled)
- raise SystemExit(0)
-text=raw.decode('utf8')
-if ordinary_check:
- # Supply the individual windows' checker at the legacy stage's import site.
- hook=" for name in ['audit-healing.py','birth-roster.py']:body="
- if text.count(hook)!=1:raise ValueError('installed healing runner binding')
- text=text.replace(hook," body=bind_ordinary_healing(body,ns,ordinary_check)\n"+hook)
-if not detour_enabled:
- detour_call="['augment_audit'](shared['audit_frame'],slot['expectedBuild'])"
- if text.count(detour_call)!=1:raise ValueError('installed detour audit binding')
- text=text.replace(detour_call,detour_call[:-1]+',enabled=False)')
-anchor=" travelaudit=runpy.run_path(str(travelfile))['audit_travel']"
-assert text.count(anchor)==1
-replacement=anchor+"\n pairaudit=runpy.run_path(str(travelfile))['versioned_pair_audit'](pairaudit,slot['expectedBuild'],json.loads((s/'map-check.json').read_text()),slot['replayId'])"
-replacement+="\n travelaudit=runpy.run_path(str(travelfile))['versioned_travel_audit'](travelaudit,slot['expectedBuild'],json.loads((s/'map-check.json').read_text()),slot['replayId'])"
-try:
- exec(compile(text.replace(anchor,replacement),str(source),'exec'),globals())
-except SystemExit as done:
- # Preserve the pinned runner's exit decision; only successful audited metrics
- # receive the independently validated exercise count. Never count failed proof.
- if done.code in [None,0] and kind in ['opening','tail']:
-  metrics_file=s/('metrics.json' if kind=='opening' else 'tail-metrics.json')
-  metrics=json.loads(metrics_file.read_text())
-  assert metrics['matchId']==slot['replayId'] and not metrics['issues'] and metrics['observableAcceptance']
-  rejoin_module=runpy.run_path(str(travelfile))
-  if slot['expectedBuild']==rejoin_module['UNSUPPORTED_REJOIN_BUILD']:
-   # Bind spent healer identities across the two already selected windows. The
-   # unobserved middle is not fetched or presented as a complete lifecycle.
-   selected={}
-   for row in opening['ticks']:
-    if 1<=row['tick']<=min(150,slot['terminalUI']['ticks']-1) and len(row['snapshots'])==1:
-     selected[row['tick']]=json.loads(row['snapshots'][0]['raw'])
-   for tick,state in states.items():
-    assert tick not in selected or selected[tick]==state,'rejoin-window-state-mismatch'
-    selected[tick]=state
-   rejoin_issues=rejoin_module['unsupported_rejoin_lifecycle'](selected,birth,slot['expectedBuild'])
-   assert not rejoin_issues,('unsupported-rejoin-lifecycle',rejoin_issues)
-  metrics['urgentPairHandoffTicks']=len(pairaudit.urgent_ticks)
-  metrics['quietRangedConstraintTicks']=len(travelaudit.changed_ticks)
-  metrics['occupiedFlagApproachTickIds']=sorted(travelaudit.occupied_ticks)
-  metrics['occupiedFlagApproachTicks']=len(travelaudit.occupied_ticks)
-  metrics['scoutTwoStepRetentionTickIds']=sorted(travelaudit.scout_retention2_ticks)
-  metrics['scoutTwoStepRetentionTicks']=len(travelaudit.scout_retention2_ticks)
-  metrics['armyFieldTickIds']=sorted(travelaudit.army_field_ticks)
-  metrics['armyFieldTicks']=len(travelaudit.army_field_ticks)
-  metrics['quietHealerEscapeHoldTickIds']=sorted(travelaudit.quiet_healer_hold_ticks)
-  metrics['quietHealerEscapeHoldTicks']=len(travelaudit.quiet_healer_hold_ticks)
-  metrics['unsupportedEscapeRejoinTickIds']=sorted(travelaudit.unsupported_rejoin_ticks)
-  metrics['unsupportedEscapeRejoinTicks']=len(travelaudit.unsupported_rejoin_ticks)
-  metrics['unarmedContestApproachTickIds']=sorted(travelaudit.unarmed_approach_ticks)
-  metrics['unarmedContestApproachTicks']=len(travelaudit.unarmed_approach_ticks)
-  metrics_file.write_text(json.dumps(metrics,indent=2)+'\n')
- raise
+if __name__ == '__main__':
+    b=Path(__file__).resolve().parent
+    m=strict_json((b.parent/'manifest.json').read_bytes())
+    source=Path(m['legacyReviewSlot'])
+    assert source.is_absolute()
+    raw=source.read_bytes()
+    assert hashlib.sha256(raw).hexdigest()==m['reviewHelpers'][str(source)]
+    detour_enabled, ordinary_check = diagnostic_review(b,m,sys.argv[2]) if m.get('evaluationMode') == 'diagnostic' else (True,None)
+    if len(sys.argv)>2 and sys.argv[2]=='middle':
+     review_middle(b,m,detour_enabled)
+     raise SystemExit(0)
+    text=raw.decode('utf8')
+    if ordinary_check:
+     # Supply the individual windows' checker at the legacy stage's import site.
+     hook=" for name in ['audit-healing.py','birth-roster.py']:body="
+     if text.count(hook)!=1:raise ValueError('installed healing runner binding')
+     text=text.replace(hook," body=bind_ordinary_healing(body,ns,ordinary_check)\n"+hook)
+    if not detour_enabled:
+     detour_call="['augment_audit'](shared['audit_frame'],slot['expectedBuild'])"
+     if text.count(detour_call)!=1:raise ValueError('installed detour audit binding')
+     text=text.replace(detour_call,detour_call[:-1]+',enabled=False)')
+    anchor=" travelaudit=runpy.run_path(str(travelfile))['audit_travel']"
+    assert text.count(anchor)==1
+    replacement=anchor+"\n pairaudit=runpy.run_path(str(travelfile))['versioned_pair_audit'](pairaudit,slot['expectedBuild'],json.loads((s/'map-check.json').read_text()),slot['replayId'])"
+    replacement+="\n travelaudit=runpy.run_path(str(travelfile))['versioned_travel_audit'](travelaudit,slot['expectedBuild'],json.loads((s/'map-check.json').read_text()),slot['replayId'])"
+    try:
+     exec(compile(text.replace(anchor,replacement),str(source),'exec'),globals())
+    except SystemExit as done:
+     # Preserve the pinned runner's exit decision; only successful audited metrics
+     # receive the independently validated exercise count. Never count failed proof.
+     if done.code in [None,0] and kind in ['opening','tail']:
+      metrics_file=s/('metrics.json' if kind=='opening' else 'tail-metrics.json')
+      metrics=json.loads(metrics_file.read_text())
+      assert metrics['matchId']==slot['replayId'] and not metrics['issues'] and metrics['observableAcceptance']
+      rejoin_module=runpy.run_path(str(travelfile))
+      if slot['expectedBuild']==rejoin_module['UNSUPPORTED_REJOIN_BUILD']:
+       # Bind spent healer identities across the two already selected windows. The
+       # unobserved middle is not fetched or presented as a complete lifecycle.
+       selected={}
+       for row in opening['ticks']:
+        if 1<=row['tick']<=min(150,slot['terminalUI']['ticks']-1) and len(row['snapshots'])==1:
+         selected[row['tick']]=json.loads(row['snapshots'][0]['raw'])
+       for tick,state in states.items():
+        assert tick not in selected or selected[tick]==state,'rejoin-window-state-mismatch'
+        selected[tick]=state
+       rejoin_issues=rejoin_module['unsupported_rejoin_lifecycle'](selected,birth,slot['expectedBuild'])
+       assert not rejoin_issues,('unsupported-rejoin-lifecycle',rejoin_issues)
+      metrics['urgentPairHandoffTicks']=len(pairaudit.urgent_ticks)
+      metrics['quietRangedConstraintTicks']=len(travelaudit.changed_ticks)
+      metrics['occupiedFlagApproachTickIds']=sorted(travelaudit.occupied_ticks)
+      metrics['occupiedFlagApproachTicks']=len(travelaudit.occupied_ticks)
+      metrics['scoutTwoStepRetentionTickIds']=sorted(travelaudit.scout_retention2_ticks)
+      metrics['scoutTwoStepRetentionTicks']=len(travelaudit.scout_retention2_ticks)
+      metrics['armyFieldTickIds']=sorted(travelaudit.army_field_ticks)
+      metrics['armyFieldTicks']=len(travelaudit.army_field_ticks)
+      metrics['quietHealerEscapeHoldTickIds']=sorted(travelaudit.quiet_healer_hold_ticks)
+      metrics['quietHealerEscapeHoldTicks']=len(travelaudit.quiet_healer_hold_ticks)
+      metrics['unsupportedEscapeRejoinTickIds']=sorted(travelaudit.unsupported_rejoin_ticks)
+      metrics['unsupportedEscapeRejoinTicks']=len(travelaudit.unsupported_rejoin_ticks)
+      metrics['unarmedContestApproachTickIds']=sorted(travelaudit.unarmed_approach_ticks)
+      metrics['unarmedContestApproachTicks']=len(travelaudit.unarmed_approach_ticks)
+      metrics_file.write_text(json.dumps(metrics,indent=2)+'\n')
+     raise
